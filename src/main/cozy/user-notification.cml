@@ -1,0 +1,419 @@
+# COMPONENT
+
+## UserNotification
+
+### PACKAGE
+
+org.simplemodeling.textus.usernotification
+
+### DESCRIPTION
+
+Textus user notification component for creating, reading, and delivery-tracking notifications addressed to user accounts.
+
+### SPECIFICATION
+
+This component owns notification records and delivery state. It references user accounts by identifier, but does not own user identity or authentication data.
+
+### DOMAIN_INTENT
+
+The first component boundary focuses on:
+1. creating notification messages for a target user
+2. exposing recipient-oriented lookup and search operations
+3. recording delivery attempts for external channels
+4. storing per-user notification preferences
+
+### LIFECYCLE
+
+Typical notification flow:
+1. `createNotification` stores a notification in `Queued` status.
+2. delivery workers create `NotificationDeliveryAttempt` records while sending through email, SMS, push, or in-app channels.
+3. user-facing clients load or search notifications for the recipient.
+4. generated entity operations update status fields such as `readAt`, `dismissedAt`, and delivery status.
+
+# SERVICE
+
+## Notification
+
+### DESCRIPTION
+
+Operations for creating and reading user-addressed notifications.
+
+### OPERATION
+
+#### createNotification
+
+##### TYPE
+COMMAND
+
+##### IMPLEMENTATION
+entity-create
+
+##### ENTITY
+Notification
+
+##### INPUT
+
+###### TYPE
+CreateNotification
+
+##### OUTPUT
+
+###### TYPE
+CreateNotificationResult
+
+#### getNotification
+
+##### TYPE
+QUERY
+
+##### IMPLEMENTATION
+entity-load
+
+##### ENTITY
+Notification
+
+##### INPUT
+
+###### TYPE
+GetNotification
+
+##### OUTPUT
+
+###### TYPE
+NotificationResult
+
+#### searchNotifications
+
+##### TYPE
+QUERY
+
+##### IMPLEMENTATION
+entity-search
+
+##### ENTITY
+Notification
+
+##### INPUT
+
+###### TYPE
+SearchNotifications
+
+##### OUTPUT
+
+###### TYPE
+SearchNotificationsResult
+
+## Delivery
+
+### DESCRIPTION
+
+Operations for recording and inspecting notification delivery attempts.
+
+### OPERATION
+
+#### createDeliveryAttempt
+
+##### TYPE
+COMMAND
+
+##### IMPLEMENTATION
+entity-create
+
+##### ENTITY
+NotificationDeliveryAttempt
+
+##### INPUT
+
+###### TYPE
+CreateDeliveryAttempt
+
+##### OUTPUT
+
+###### TYPE
+CreateDeliveryAttemptResult
+
+#### searchDeliveryAttempts
+
+##### TYPE
+QUERY
+
+##### IMPLEMENTATION
+entity-search
+
+##### ENTITY
+NotificationDeliveryAttempt
+
+##### INPUT
+
+###### TYPE
+SearchDeliveryAttempts
+
+##### OUTPUT
+
+###### TYPE
+SearchDeliveryAttemptsResult
+
+## Preference
+
+### DESCRIPTION
+
+Operations for storing and reading per-user notification preferences.
+
+### OPERATION
+
+#### createNotificationPreference
+
+##### TYPE
+COMMAND
+
+##### IMPLEMENTATION
+entity-create
+
+##### ENTITY
+NotificationPreference
+
+##### INPUT
+
+###### TYPE
+CreateNotificationPreference
+
+##### OUTPUT
+
+###### TYPE
+CreateNotificationPreferenceResult
+
+#### searchNotificationPreferences
+
+##### TYPE
+QUERY
+
+##### IMPLEMENTATION
+entity-search
+
+##### ENTITY
+NotificationPreference
+
+##### INPUT
+
+###### TYPE
+SearchNotificationPreferences
+
+##### OUTPUT
+
+###### TYPE
+SearchNotificationPreferencesResult
+
+# ENTITY
+
+## Notification
+
+### FEATURES
+
+extends = ["SimpleEntity"]
+
+### DESCRIPTION
+
+A notification addressed to one user account.
+
+### ATTRIBUTE
+
+| name            | type     | multiplicity |
+|-----------------+----------+--------------|
+| id              | entityid | 1            |
+| recipientUserId | string   | 1            |
+| senderUserId    | string   | ?            |
+| notificationType| string   | 1            |
+| channel         | string   | 1            |
+| title           | string   | 1            |
+| body            | string   | 1            |
+| priority        | string   | ?            |
+| status          | string   | 1            |
+| dedupeKey       | string   | ?            |
+| actionUrl       | string   | ?            |
+| metadataJson    | string   | ?            |
+| createdAt       | instant  | ?            |
+| scheduledAt     | instant  | ?            |
+| sentAt          | instant  | ?            |
+| readAt          | instant  | ?            |
+| dismissedAt     | instant  | ?            |
+
+## NotificationDeliveryAttempt
+
+### FEATURES
+
+extends = ["SimpleEntity"]
+
+### DESCRIPTION
+
+One attempt to deliver a notification through an external or in-app channel.
+
+### ATTRIBUTE
+
+| name           | type     | multiplicity |
+|----------------+----------+--------------|
+| id             | entityid | 1            |
+| notificationId | entityid | 1            |
+| channel        | string   | 1            |
+| provider       | string   | ?            |
+| status         | string   | 1            |
+| attemptNo      | int      | 1            |
+| requestedAt    | instant  | ?            |
+| completedAt    | instant  | ?            |
+| providerMessageId | string | ?           |
+| errorCode      | string   | ?            |
+| errorMessage   | string   | ?            |
+
+## NotificationPreference
+
+### FEATURES
+
+extends = ["SimpleEntity"]
+
+### DESCRIPTION
+
+Per-user opt-in or opt-out setting for a notification type and channel.
+
+### ATTRIBUTE
+
+| name             | type     | multiplicity |
+|------------------+----------+--------------|
+| id               | entityid | 1            |
+| userAccountId    | string   | 1            |
+| notificationType | string   | 1            |
+| channel          | string   | 1            |
+| enabled          | boolean  | 1            |
+| quietHoursStart  | string   | ?            |
+| quietHoursEnd    | string   | ?            |
+| locale           | string   | ?            |
+| timeZone         | string   | ?            |
+
+# COMMAND
+
+## CreateNotification
+
+### DESCRIPTION
+
+Command payload for creating a user notification.
+
+### ATTRIBUTE
+
+| name            | type    | multiplicity |
+|-----------------+---------+--------------|
+| recipientUserId | string  | 1            |
+| senderUserId    | string  | ?            |
+| notificationType| string  | 1            |
+| channel         | string  | 1            |
+| title           | string  | 1            |
+| body            | string  | 1            |
+| priority        | string  | ?            |
+| status          | string  | 1            |
+| dedupeKey       | string  | ?            |
+| actionUrl       | string  | ?            |
+| metadataJson    | string  | ?            |
+| createdAt       | instant | ?            |
+| scheduledAt     | instant | ?            |
+
+## CreateDeliveryAttempt
+
+### DESCRIPTION
+
+Command payload for recording one notification delivery attempt.
+
+### ATTRIBUTE
+
+| name              | type     | multiplicity |
+|-------------------+----------+--------------|
+| notificationId    | entityid | 1            |
+| channel           | string   | 1            |
+| provider          | string   | ?            |
+| status            | string   | 1            |
+| attemptNo         | int      | 1            |
+| requestedAt       | instant  | ?            |
+| completedAt       | instant  | ?            |
+| providerMessageId | string   | ?            |
+| errorCode         | string   | ?            |
+| errorMessage      | string   | ?            |
+
+## CreateNotificationPreference
+
+### DESCRIPTION
+
+Command payload for creating a per-user notification preference.
+
+### ATTRIBUTE
+
+| name             | type    | multiplicity |
+|------------------+---------+--------------|
+| userAccountId    | string  | 1            |
+| notificationType | string  | 1            |
+| channel          | string  | 1            |
+| enabled          | boolean | 1            |
+| quietHoursStart  | string  | ?            |
+| quietHoursEnd    | string  | ?            |
+| locale           | string  | ?            |
+| timeZone         | string  | ?            |
+
+# QUERY
+
+## GetNotification
+
+### DESCRIPTION
+
+Query payload for loading one notification.
+
+### ATTRIBUTE
+
+| name | type     | multiplicity |
+|------+----------+--------------|
+| id   | entityid | 1            |
+
+## SearchNotifications
+
+### DESCRIPTION
+
+Query payload for finding notifications by recipient and state.
+
+### ATTRIBUTE
+
+| name             | type   | multiplicity |
+|------------------+--------+--------------|
+| recipientUserId  | string | ?            |
+| notificationType | string | ?            |
+| channel          | string | ?            |
+| status           | string | ?            |
+| unreadOnly       | boolean| ?            |
+| offset           | int    | ?            |
+| limit            | int    | ?            |
+
+## SearchDeliveryAttempts
+
+### DESCRIPTION
+
+Query payload for finding delivery attempts for a notification.
+
+### ATTRIBUTE
+
+| name           | type     | multiplicity |
+|----------------+----------+--------------|
+| notificationId | entityid | ?            |
+| channel        | string   | ?            |
+| status         | string   | ?            |
+| offset         | int      | ?            |
+| limit          | int      | ?            |
+
+## SearchNotificationPreferences
+
+### DESCRIPTION
+
+Query payload for finding notification preferences for one user.
+
+### ATTRIBUTE
+
+| name             | type   | multiplicity |
+|------------------+--------+--------------|
+| userAccountId    | string | ?            |
+| notificationType | string | ?            |
+| channel          | string | ?            |
+| enabled          | boolean| ?            |
+| offset           | int    | ?            |
+| limit            | int    | ?            |

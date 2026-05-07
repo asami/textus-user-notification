@@ -1,0 +1,34 @@
+expose:
+  textus-user-notification.notification.create-notification: protected
+  textus-user-notification.notification.get-notification: protected
+  textus-user-notification.notification.search-notifications: protected
+  textus-user-notification.delivery.create-delivery-attempt: protected
+  textus-user-notification.delivery.search-delivery-attempts: protected
+  textus-user-notification.preference.create-notification-preference: protected
+  textus-user-notification.preference.search-notification-preferences: protected
+form:
+  textus-user-notification.notification.create-notification:
+    enabled: true
+    successRedirect: /web/${component}/admin/entities/notification/${result.id}
+    stayOnError: true
+    controls:
+      body:
+        type: textarea
+        required: true
+      metadataJson:
+        type: textarea
+  textus-user-notification.notification.search-notifications:
+    enabled: true
+    successRedirect: /web/${component}/admin/entities/notification
+    stayOnError: true
+  textus-user-notification.preference.search-notification-preferences:
+    enabled: true
+    successRedirect: /web/${component}/admin/entities/notification_preference
+    stayOnError: true
+admin:
+  entity.notification:
+    totalCount: optional
+  entity.notification_delivery_attempt:
+    totalCount: optional
+  entity.notification_preference:
+    totalCount: optional
