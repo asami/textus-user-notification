@@ -103,6 +103,81 @@ SearchNotifications
 ###### TYPE
 SearchNotificationsResult
 
+#### getNotificationSummary
+
+##### TYPE
+QUERY
+
+##### INPUT
+
+###### TYPE
+GetNotificationSummary
+
+##### OUTPUT
+
+###### TYPE
+NotificationSummaryResult
+
+#### searchMyNotifications
+
+##### TYPE
+QUERY
+
+##### INPUT
+
+###### TYPE
+SearchMyNotifications
+
+##### OUTPUT
+
+###### TYPE
+SearchNotificationsResult
+
+#### getMyNotification
+
+##### TYPE
+QUERY
+
+##### INPUT
+
+###### TYPE
+GetMyNotification
+
+##### OUTPUT
+
+###### TYPE
+NotificationResult
+
+#### markNotificationRead
+
+##### TYPE
+COMMAND
+
+##### INPUT
+
+###### TYPE
+MarkNotificationRead
+
+##### OUTPUT
+
+###### TYPE
+NotificationResult
+
+#### dismissNotification
+
+##### TYPE
+COMMAND
+
+##### INPUT
+
+###### TYPE
+DismissNotification
+
+##### OUTPUT
+
+###### TYPE
+NotificationResult
+
 ## Delivery
 
 ### DESCRIPTION
@@ -353,6 +428,30 @@ Command payload for creating a per-user notification preference.
 | locale           | string  | ?            |
 | timeZone         | string  | ?            |
 
+## MarkNotificationRead
+
+### DESCRIPTION
+
+Command payload for marking the current authenticated user's notification read.
+
+### ATTRIBUTE
+
+| name | type     | multiplicity |
+|------+----------+--------------|
+| id   | entityid | 1            |
+
+## DismissNotification
+
+### DESCRIPTION
+
+Command payload for dismissing the current authenticated user's notification.
+
+### ATTRIBUTE
+
+| name | type     | multiplicity |
+|------+----------+--------------|
+| id   | entityid | 1            |
+
 # QUERY
 
 ## GetNotification
@@ -360,6 +459,19 @@ Command payload for creating a per-user notification preference.
 ### DESCRIPTION
 
 Query payload for loading one notification.
+
+### ATTRIBUTE
+
+| name | type     | multiplicity |
+|------+----------+--------------|
+| id   | entityid | 1            |
+
+## GetMyNotification
+
+### DESCRIPTION
+
+Query payload for loading one notification addressed to the current
+authenticated user.
 
 ### ATTRIBUTE
 
@@ -382,6 +494,40 @@ Query payload for finding notifications by recipient and state.
 | channel          | string | ?            |
 | status           | string | ?            |
 | unreadOnly       | boolean| ?            |
+| offset           | int    | ?            |
+| limit            | int    | ?            |
+
+## GetNotificationSummary
+
+### DESCRIPTION
+
+Query payload for loading the current authenticated user's notification summary.
+The recipient is resolved from the execution security context, not from request
+input.
+
+### ATTRIBUTE
+
+| name    | type   | multiplicity |
+|---------+--------+--------------|
+| channel | string | ?            |
+
+## SearchMyNotifications
+
+### DESCRIPTION
+
+Query payload for searching the current authenticated user's notifications.
+The recipient is resolved from the execution security context, not from request
+input.
+
+### ATTRIBUTE
+
+| name             | type   | multiplicity |
+|------------------+--------+--------------|
+| notificationType | string | ?            |
+| channel          | string | ?            |
+| status           | string | ?            |
+| unreadOnly       | boolean| ?            |
+| includeDismissed | boolean| ?            |
 | offset           | int    | ?            |
 | limit            | int    | ?            |
 
@@ -417,3 +563,17 @@ Query payload for finding notification preferences for one user.
 | enabled          | boolean| ?            |
 | offset           | int    | ?            |
 | limit            | int    | ?            |
+
+# RESULT
+
+## NotificationSummaryResult
+
+### EXTENDS
+
+OperationResult
+
+### ATTRIBUTE
+
+| name              | type | multiplicity |
+|-------------------+------+--------------|
+| unconfirmedCount  | int  | 1            |

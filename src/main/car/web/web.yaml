@@ -1,7 +1,33 @@
+defaultView: summary
+apps:
+  - name: notifications
+    kind: static-form
+    path: /web/notifications
+    root: /web/notifications
+    route: /web/notifications
+    layout: notifications
+    composition: article
+
+pages:
+  index:
+    layout: notifications
+    mode: article
+
+routes:
+  - path: /web/notifications
+    target:
+      component: textus-user-notification
+      app: notifications
+
 expose:
   textus-user-notification.notification.create-notification: protected
   textus-user-notification.notification.get-notification: protected
   textus-user-notification.notification.search-notifications: protected
+  textus-user-notification.notification.get-notification-summary: protected
+  textus-user-notification.notification.search-my-notifications: protected
+  textus-user-notification.notification.get-my-notification: protected
+  textus-user-notification.notification.mark-notification-read: protected
+  textus-user-notification.notification.dismiss-notification: protected
   textus-user-notification.delivery.create-delivery-attempt: protected
   textus-user-notification.delivery.search-delivery-attempts: protected
   textus-user-notification.preference.create-notification-preference: protected
@@ -20,6 +46,32 @@ form:
   textus-user-notification.notification.search-notifications:
     enabled: true
     successRedirect: /web/${component}/admin/entities/notification
+    stayOnError: true
+  textus-user-notification.notification.search-my-notifications:
+    enabled: true
+    layout: notifications
+    stayOnError: true
+    controls:
+      notificationType:
+        type: select
+        values: [cncf.job]
+        placeholder: All notification types
+      channel:
+        type: select
+        values: [in-app]
+        placeholder: All channels
+  textus-user-notification.notification.get-my-notification:
+    enabled: true
+    layout: notifications
+  textus-user-notification.notification.mark-notification-read:
+    enabled: true
+    layout: notifications
+    successRedirect: /web/notifications
+    stayOnError: true
+  textus-user-notification.notification.dismiss-notification:
+    enabled: true
+    layout: notifications
+    successRedirect: /web/notifications
     stayOnError: true
   textus-user-notification.preference.search-notification-preferences:
     enabled: true

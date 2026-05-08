@@ -1,0 +1,61 @@
+<section class="page-head d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+  <div>
+    <h1>Notifications</h1>
+    <p class="text-secondary mb-0">Notifications addressed to your account.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/web/notifications">Clear</a>
+</section>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form class="row g-2 align-items-end" action="/form/textus-user-notification/notification/search-my-notifications" method="post">
+      <input type="hidden" name="textus.form.page" value="notifications">
+      <input type="hidden" name="limit" value="100">
+      <div class="col-12 col-md-3">
+        <label class="form-label" for="notification-result-type">Type</label>
+        <select class="form-select" id="notification-result-type" name="notificationType">
+          <option value="${form.notificationType}" selected>${form.notificationType}</option>
+          <option value="">All notification types</option>
+          <option value="cncf.job">cncf.job</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-3">
+        <label class="form-label" for="notification-result-channel">Channel</label>
+        <select class="form-select" id="notification-result-channel" name="channel">
+          <option value="${form.channel}" selected>${form.channel}</option>
+          <option value="">All channels</option>
+          <option value="in-app">in-app</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-3">
+        <label class="form-label" for="notification-result-status">Status</label>
+        <input class="form-control" id="notification-result-status" type="search" name="status" value="${form.status}" placeholder="Queued">
+      </div>
+      <div class="col-12 col-md-auto">
+        <div class="form-check mt-md-4">
+          <input class="form-check-input" id="notification-result-unread-only" type="checkbox" name="unreadOnly" value="true">
+          <label class="form-check-label" for="notification-result-unread-only">Unread only</label>
+        </div>
+      </div>
+      <div class="col-12 col-md-auto">
+        <div class="form-check mt-md-4">
+          <input class="form-check-input" id="notification-result-include-dismissed" type="checkbox" name="includeDismissed" value="true">
+          <label class="form-check-label" for="notification-result-include-dismissed">Include dismissed</label>
+        </div>
+      </div>
+      <div class="col-12 col-md-auto d-grid">
+        <button class="btn btn-primary" type="submit">Search</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<textus:card-list
+  source="result.body"
+  title="title"
+  subtitle="notification_type"
+  columns="title:Title,body:Body,channel:Channel,status:Status,created_at:Created,read_at:Read,dismissed_at:Dismissed"
+  detail-href="/form/textus-user-notification/notification/get-my-notification/result"
+  detail-param-id="{id}"
+  detail-param-textus.form.page="notification"
+  detail-label="Open"></textus:card-list>
