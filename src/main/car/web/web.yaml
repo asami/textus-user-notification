@@ -27,6 +27,7 @@ expose:
   textus-user-notification.notification.search-my-notifications: protected
   textus-user-notification.notification.get-my-notification: protected
   textus-user-notification.notification.mark-notification-read: protected
+  textus-user-notification.notification.mark-all-my-notifications-read: protected
   textus-user-notification.notification.dismiss-notification: protected
   textus-user-notification.delivery.create-delivery-attempt: protected
   textus-user-notification.delivery.search-delivery-attempts: protected
@@ -73,14 +74,29 @@ form:
     layout: notifications
     successRedirect: /web/notifications
     stayOnError: true
+  textus-user-notification.notification.mark-all-my-notifications-read:
+    enabled: true
+    layout: notifications
+    successRedirect: /web/notifications
+    stayOnError: true
   textus-user-notification.preference.search-notification-preferences:
     enabled: true
     successRedirect: /web/${component}/admin/entities/notification_preference
     stayOnError: true
 admin:
+  pages:
+    - name: notifications
+      label: Notification Admin
+      href: /web/textus-user-notification/admin/notifications
+      description: Manage notification records, delivery attempts, preferences, and user state.
+      permission: admin.entity.read
+      component: textus-user-notification
+      audience: application
   entity.notification:
     totalCount: optional
   entity.notification_delivery_attempt:
     totalCount: optional
   entity.notification_preference:
+    totalCount: optional
+  entity.notification_user_state:
     totalCount: optional

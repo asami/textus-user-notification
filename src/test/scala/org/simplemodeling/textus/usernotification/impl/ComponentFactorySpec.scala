@@ -114,6 +114,29 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       rows.head.getString("recipient_user_id") shouldBe Some(SecurityContext.Privilege.User.principalId.value)
     }
 
+    "show broadcast and multicast notifications without duplicating notification bodies" in {
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+      val channel = "spec-audience"
+      _create_audience_notification(component, "Broadcast", channel, "broadcast")
+      _create_audience_notification(
+        component,
+        "Multicast",
+        channel,
+        "multicast",
+        audienceQueryJson = Some(s"""{"subjectId":"${SecurityContext.Privilege.User.principalId.value}"}""")
+      )
+      _create_audience_notification(component, "Other multicast", channel, "multicast", audienceQueryJson = Some("""{"subjectId":"other"}"""))
+
+      val rows = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
+
+      rows.map(_.getString("title")).toSet shouldBe Set(Some("Broadcast"), Some("Multicast"))
+      rows.foreach { row =>
+        row.getString("recipient_user_id") shouldBe empty
+        row.getString("unread_marker") shouldBe Some("Unread")
+      }
+    }
+
     "return an empty current-user notification result when no notifications exist" in {
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -123,6 +146,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
 
       _rows(record) shouldBe empty
       record.getInt("fetchedCount").orElse(record.getInt("fetched_count")) shouldBe Some(0)
+      record.getInt("unreadCount").orElse(record.getInt("unread_count")) shouldBe Some(0)
+      record.getString("mark_all_read_disabled") shouldBe Some("disabled")
     }
 
     "load, mark read, and dismiss only current-user notifications" in {
@@ -135,13 +160,16 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
 
       val loaded = _record(_operation(component, "getMyNotification", "id" -> id))
       loaded.getString("title") shouldBe Some("Readable")
-      loaded.getString("read_at") shouldBe empty
+      loaded.getString("read_at") should not be empty
+      loaded.getString("read_state_read_at") should not be empty
 
       val read = _record(_operation(component, "markNotificationRead", "id" -> id))
       read.getString("read_at") should not be empty
+      read.getString("read_state_read_at") should not be empty
 
       val dismissed = _record(_operation(component, "dismissNotification", "id" -> id))
       dismissed.getString("dismissed_at") should not be empty
+      dismissed.getString("dismissed_state_dismissed_at") should not be empty
 
       val hidden = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
       hidden shouldBe empty
@@ -151,9 +179,45 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         "searchMyNotifications",
         "limit" -> "100",
         "channel" -> channel,
+        "unreadOnly" -> "false",
         "includeDismissed" -> "true"
       )))
       included should have size 1
+    }
+
+    "mark all current-user notifications read" in {
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+      val channel = "spec-mark-all"
+      _create_notification(component, SecurityContext.Privilege.User.principalId.value, "One", channel)
+      _create_audience_notification(component, "All users", channel, "broadcast")
+
+      val before = _summary(component, "channel" -> channel)
+      before.getInt("unconfirmedCount") shouldBe Some(2)
+
+      val marked = _record(_operation(component, "markAllMyNotificationsRead", "channel" -> channel))
+      marked.getInt("markedCount").orElse(marked.getInt("marked_count")) shouldBe Some(2)
+      marked.getInt("unconfirmedCount").orElse(marked.getInt("unconfirmed_count")) shouldBe Some(0)
+
+      val unread = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
+      unread shouldBe empty
+      val all = _rows(_record(_operation(
+        component,
+        "searchMyNotifications",
+        "limit" -> "100",
+        "channel" -> channel,
+        "unreadOnly" -> "false"
+      )))
+      all should have size 2
+      val allRecord = _record(_operation(
+        component,
+        "searchMyNotifications",
+        "limit" -> "100",
+        "channel" -> channel,
+        "unreadOnly" -> "false"
+      ))
+      allRecord.getInt("unreadCount").orElse(allRecord.getInt("unread_count")) shouldBe Some(0)
+      allRecord.getString("mark_all_read_disabled") shouldBe Some("disabled")
     }
 
     "publish a standalone notifications web app contract" in {
@@ -165,6 +229,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       val appList = scala.io.Source.fromFile("src/main/web/notifications/notifications__success.html", "UTF-8").mkString
       val detail = scala.io.Source.fromFile("src/main/web/notification__success.html", "UTF-8").mkString
       val appDetail = scala.io.Source.fromFile("src/main/web/notifications/notification__success.html", "UTF-8").mkString
+      val adminPage = scala.io.Source.fromFile("src/main/web/admin/notifications.html", "UTF-8").mkString
 
       webDescriptor should include ("name: notifications")
       webDescriptor should include ("route: /web/notifications")
@@ -179,22 +244,58 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       webDescriptor should include ("channel:")
       webDescriptor should include ("values: [in-app]")
       webDescriptor should include ("mark-notification-read: protected")
+      webDescriptor should include ("mark-all-my-notifications-read: protected")
+      webDescriptor should include ("successRedirect: /web/notifications")
+      webDescriptor should include ("pages:")
+      webDescriptor should include ("Notification Admin")
+      webDescriptor should include ("/web/textus-user-notification/admin/notifications")
+      webDescriptor should include ("audience: application")
+      webDescriptor should include ("entity.notification_user_state:")
       layout should include ("${content}")
       layout should include ("${partial.navigation}")
-      index should include ("<select class=\"form-select\" id=\"notification-type\" name=\"notificationType\">")
-      index should include ("<select class=\"form-select\" id=\"notification-channel\" name=\"channel\">")
-      index should include ("/form/textus-user-notification/notification/search-my-notifications")
-      appIndex should include ("/form/textus-user-notification/notification/search-my-notifications")
-      appIndex should include ("All notification types")
-      appIndex should include ("All channels")
+      index should include ("<textus:operation-result")
+      index should include ("""component="textus-user-notification"""")
+      index should include ("""operation="search-my-notifications"""")
+      index should include ("""debug-label="Notifications list"""")
+      index should include ("""textus.form.page="notifications"""")
+      index should include ("""unreadOnly="true"""")
+      index should not include ("notificationType")
+      index should not include ("notification-channel")
+      appIndex should include ("<textus:operation-result")
+      appIndex should include ("""operation="search-my-notifications"""")
+      appIndex should include ("""debug-label="Notifications list"""")
+      appIndex should include ("""textus.form.page="notifications"""")
+      appIndex should include ("""unreadOnly="true"""")
+      appIndex should not include ("All notification types")
+      appIndex should not include ("All channels")
       list should include ("<textus:card-list")
-      list should include ("<select class=\"form-select\" id=\"notification-result-type\" name=\"notificationType\">")
-      list should include ("<select class=\"form-select\" id=\"notification-result-channel\" name=\"channel\">")
+      list should include ("""href="/web/notifications"""")
+      list should include ("""href="/web/notifications?unreadOnly=false"""")
+      list should include ("""total="result.body.data.total_count"""")
+      list should include ("Unread")
+      list should include ("All")
+      list should include ("result.body.data.unread_filter_class")
+      list should include ("result.body.data.all_filter_class")
+      list should include ("result.body.data.mark_all_read_disabled")
+      list should not include ("notification-result-type")
+      list should not include ("notification-result-channel")
+      list should include ("/form/textus-user-notification/notification/mark-all-my-notifications-read")
       appList should include ("<textus:card-list")
-      detail should include ("/form/textus-user-notification/notification/mark-notification-read")
+      appList should include ("""href="/web/notifications"""")
+      appList should include ("""href="/web/notifications?unreadOnly=false"""")
+      appList should include ("""total="result.body.data.total_count"""")
       detail should include ("/form/textus-user-notification/notification/dismiss-notification")
-      appDetail should include ("/form/textus-user-notification/notification/mark-notification-read")
+      detail should include ("/web/notifications")
       appDetail should include ("/form/textus-user-notification/notification/dismiss-notification")
+      appDetail should include ("/web/notifications")
+      adminPage should include ("Notification Admin")
+      adminPage should include ("card")
+      adminPage should include ("/web/textus-user-notification/admin/entities/notification")
+      adminPage should include ("/web/textus-user-notification/admin/entities/notification_delivery_attempt")
+      adminPage should include ("/web/textus-user-notification/admin/entities/notification_preference")
+      adminPage should include ("/web/textus-user-notification/admin/entities/notification_user_state")
+      adminPage should include ("""method="get"""")
+      adminPage should include ("Filter notifications")
     }
 
     "be registered for class-dir ServiceLoader discovery" in {
@@ -221,20 +322,23 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
   }
 
   private def _summary(
-    component: UserNotificationPrimaryComponent
+    component: UserNotificationPrimaryComponent,
+    properties: (String, String)*
   )(using ExecutionContext): Record =
-    _summary_result(component).TAKE match {
+    _summary_result(component, properties*).TAKE match {
       case OperationResponse.RecordResponse(record) => record
       case other => fail(s"expected record response but got $other")
     }
 
   private def _summary_result(
-    component: UserNotificationPrimaryComponent
+    component: UserNotificationPrimaryComponent,
+    properties: (String, String)*
   )(using ctx: ExecutionContext) = {
     val request = Request.of(
       component = UserNotificationComponent.name,
       service = "Notification",
-      operation = "getNotificationSummary"
+      operation = "getNotificationSummary",
+      properties = properties.map { case (k, v) => Property(k, v, None) }.toList
     )
     val action = component.logic.makeOperationRequest(request).TAKE
     component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
@@ -273,6 +377,30 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       )
     )
     result.toOption.flatMap(_.notificationId).getOrElse(fail(s"notification create failed: $result"))
+  }
+
+  private def _create_audience_notification(
+    component: UserNotificationPrimaryComponent,
+    title: String,
+    channel: String,
+    audienceKind: String,
+    audienceQueryJson: Option[String] = None
+  )(using ExecutionContext): String = {
+    val properties =
+      Vector(
+        "audienceKind" -> audienceKind,
+        "notificationType" -> "cncf.job",
+        "channel" -> channel,
+        "title" -> title,
+        "body" -> s"$title body",
+        "status" -> "Queued"
+      ) ++ audienceQueryJson.map("audienceQueryJson" -> _)
+    _operation(component, "createNotification", properties*).TAKE match {
+      case OperationResponse.Scalar(value) => value.toString
+      case OperationResponse.RecordResponse(record) =>
+        record.getString("id").getOrElse(fail(s"missing notification id: $record"))
+      case other => fail(s"expected notification create response but got $other")
+    }
   }
 
   private def _record(result: org.goldenport.Consequence[OperationResponse]): Record =

@@ -1,0 +1,124 @@
+<section class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h1 class="h3 mb-1">Notification Admin</h1>
+      <p class="text-body-secondary mb-0">Operational search and inspection for notifications, delivery attempts, preferences, and user state.</p>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm" href="/web/textus-user-notification/admin">Component admin</a>
+  </div>
+
+  <div class="row g-3">
+    <section class="col-12 col-xl-6">
+      <div class="card h-100 shadow-sm admin-card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <h2 class="h5 card-title mb-1">Notification records</h2>
+              <p class="card-text text-body-secondary mb-0">Search operator-visible notification records and open generic entity detail pages.</p>
+            </div>
+            <span class="badge text-bg-secondary">Notification</span>
+          </div>
+          <form class="row g-2 align-items-end" action="/web/textus-user-notification/admin/entities/notification" method="get">
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="admin-notification-type">Type</label>
+              <input class="form-control" id="admin-notification-type" name="notificationType" placeholder="cncf.job">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="admin-notification-channel">Channel</label>
+              <input class="form-control" id="admin-notification-channel" name="channel" placeholder="in-app">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="admin-notification-limit">Limit</label>
+              <input class="form-control" id="admin-notification-limit" name="limit" type="number" min="1" value="100">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+              <button class="btn btn-primary" type="submit">Filter notifications</button>
+              <a class="btn btn-outline-secondary" href="/web/textus-user-notification/admin/entities/notification">Open list</a>
+              <a class="btn btn-outline-secondary" href="/web/textus-user-notification/admin/entities/notification/new">Create notification</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="col-12 col-xl-6">
+      <div class="card h-100 shadow-sm admin-card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <h2 class="h5 card-title mb-1">Delivery attempts</h2>
+              <p class="card-text text-body-secondary mb-0">Inspect delivery attempts for in-app or future delivery channels.</p>
+            </div>
+            <span class="badge text-bg-secondary">Delivery</span>
+          </div>
+          <form class="row g-2 align-items-end" action="/web/textus-user-notification/admin/entities/notification_delivery_attempt" method="get">
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="admin-delivery-channel">Channel</label>
+              <input class="form-control" id="admin-delivery-channel" name="channel" placeholder="in-app">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="admin-delivery-limit">Limit</label>
+              <input class="form-control" id="admin-delivery-limit" name="limit" type="number" min="1" value="100">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+              <button class="btn btn-primary" type="submit">Filter delivery attempts</button>
+              <a class="btn btn-outline-secondary" href="/web/textus-user-notification/admin/entities/notification_delivery_attempt">Open list</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="col-12 col-xl-6">
+      <div class="card h-100 shadow-sm admin-card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <h2 class="h5 card-title mb-1">Notification preferences</h2>
+              <p class="card-text text-body-secondary mb-0">Inspect stored preference records used by notification delivery policy.</p>
+            </div>
+            <span class="badge text-bg-secondary">Preference</span>
+          </div>
+          <form class="row g-2 align-items-end" action="/web/textus-user-notification/admin/entities/notification_preference" method="get">
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="admin-preference-channel">Channel</label>
+              <input class="form-control" id="admin-preference-channel" name="channel" placeholder="in-app">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="admin-preference-limit">Limit</label>
+              <input class="form-control" id="admin-preference-limit" name="limit" type="number" min="1" value="100">
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+              <button class="btn btn-primary" type="submit">Filter preferences</button>
+              <a class="btn btn-outline-secondary" href="/web/textus-user-notification/admin/entities/notification_preference">Open list</a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="col-12 col-xl-6">
+      <div class="card h-100 shadow-sm admin-card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <h2 class="h5 card-title mb-1">User state</h2>
+              <p class="card-text text-body-secondary mb-0">Open read/dismiss state records that overlay direct, multicast, and broadcast notifications.</p>
+            </div>
+            <span class="badge text-bg-secondary">State</span>
+          </div>
+          <div class="list-group">
+            <a class="list-group-item list-group-item-action" href="/web/textus-user-notification/admin/entities/notification_user_state">
+              <div class="fw-semibold">NotificationUserState</div>
+              <div class="text-body-secondary">Inspect user-specific read and dismissed state records.</div>
+            </a>
+            <a class="list-group-item list-group-item-action" href="/web/textus-user-notification/admin/entities/notification">
+              <div class="fw-semibold">Notification</div>
+              <div class="text-body-secondary">Return to notification records.</div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>

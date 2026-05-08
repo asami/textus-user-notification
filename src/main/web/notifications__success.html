@@ -3,58 +3,31 @@
     <h1>Notifications</h1>
     <p class="text-secondary mb-0">Notifications addressed to your account.</p>
   </div>
-  <a class="btn btn-outline-secondary" href="/web/notifications">Clear</a>
 </section>
 
-<div class="card mb-3">
-  <div class="card-body">
-    <form class="row g-2 align-items-end" action="/form/textus-user-notification/notification/search-my-notifications" method="post">
+<section class="card mb-3">
+  <div class="card-body d-flex flex-wrap align-items-end justify-content-between gap-3">
+    <div>
+      <div class="form-label mb-2">View</div>
+      <div class="btn-group" role="group" aria-label="Notification view">
+        <a class="${result.body.data.unread_filter_class}" href="/web/notifications">Unread</a>
+        <a class="${result.body.data.all_filter_class}" href="/web/notifications?unreadOnly=false">All</a>
+      </div>
+    </div>
+    <form action="/form/textus-user-notification/notification/mark-all-my-notifications-read" method="post">
+      <div class="form-label mb-2">Bulk action</div>
       <input type="hidden" name="textus.form.page" value="notifications">
-      <input type="hidden" name="limit" value="100">
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-result-type">Type</label>
-        <select class="form-select" id="notification-result-type" name="notificationType">
-          <option value="${form.notificationType}" selected>${form.notificationType}</option>
-          <option value="">All notification types</option>
-          <option value="cncf.job">cncf.job</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-result-channel">Channel</label>
-        <select class="form-select" id="notification-result-channel" name="channel">
-          <option value="${form.channel}" selected>${form.channel}</option>
-          <option value="">All channels</option>
-          <option value="in-app">in-app</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-result-status">Status</label>
-        <input class="form-control" id="notification-result-status" type="search" name="status" value="${form.status}" placeholder="Queued">
-      </div>
-      <div class="col-12 col-md-auto">
-        <div class="form-check mt-md-4">
-          <input class="form-check-input" id="notification-result-unread-only" type="checkbox" name="unreadOnly" value="true">
-          <label class="form-check-label" for="notification-result-unread-only">Unread only</label>
-        </div>
-      </div>
-      <div class="col-12 col-md-auto">
-        <div class="form-check mt-md-4">
-          <input class="form-check-input" id="notification-result-include-dismissed" type="checkbox" name="includeDismissed" value="true">
-          <label class="form-check-label" for="notification-result-include-dismissed">Include dismissed</label>
-        </div>
-      </div>
-      <div class="col-12 col-md-auto d-grid">
-        <button class="btn btn-primary" type="submit">Search</button>
-      </div>
+      <button class="btn btn-outline-secondary" type="submit" ${result.body.data.mark_all_read_disabled}>Mark all read</button>
     </form>
   </div>
-</div>
+</section>
 
 <textus:card-list
   source="result.body"
+  total="result.body.data.total_count"
   title="title"
   subtitle="notification_type"
-  columns="title:Title,body:Body,channel:Channel,status:Status,created_at:Created,read_at:Read,dismissed_at:Dismissed"
+  columns="unread_marker:Unread,title:Title,body:Body,channel:Channel,status:Status,created_at:Created,read_state_read_at:Read,dismissed_state_dismissed_at:Dismissed"
   detail-href="/form/textus-user-notification/notification/get-my-notification/result"
   detail-param-id="{id}"
   detail-param-textus.form.page="notification"

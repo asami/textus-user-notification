@@ -5,48 +5,11 @@
   </div>
 </section>
 
-<div class="card mb-3">
-  <div class="card-body">
-    <form class="row g-2 align-items-end" action="/form/textus-user-notification/notification/search-my-notifications" method="post">
-      <input type="hidden" name="textus.form.page" value="notifications">
-      <input type="hidden" name="limit" value="100">
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-type">Type</label>
-        <select class="form-select" id="notification-type" name="notificationType">
-          <option value="">All notification types</option>
-          <option value="cncf.job">cncf.job</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-channel">Channel</label>
-        <select class="form-select" id="notification-channel" name="channel">
-          <option value="">All channels</option>
-          <option value="in-app">in-app</option>
-        </select>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label" for="notification-status">Status</label>
-        <input class="form-control" id="notification-status" type="search" name="status" placeholder="Queued">
-      </div>
-      <div class="col-12 col-md-auto">
-        <div class="form-check mt-md-4">
-          <input class="form-check-input" id="notification-unread-only" type="checkbox" name="unreadOnly" value="true">
-          <label class="form-check-label" for="notification-unread-only">Unread only</label>
-        </div>
-      </div>
-      <div class="col-12 col-md-auto">
-        <div class="form-check mt-md-4">
-          <input class="form-check-input" id="notification-include-dismissed" type="checkbox" name="includeDismissed" value="true">
-          <label class="form-check-label" for="notification-include-dismissed">Include dismissed</label>
-        </div>
-      </div>
-      <div class="col-12 col-md-auto d-grid">
-        <button class="btn btn-primary" type="submit">Search</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<textus:empty-state
-  title="No notifications loaded"
-  message="Use Search to load your notifications."></textus:empty-state>
+<textus:operation-result
+  component="textus-user-notification"
+  service="notification"
+  operation="search-my-notifications"
+  debug-label="Notifications list"
+  textus.form.page="notifications"
+  limit="100"
+  unreadOnly="true"></textus:operation-result>

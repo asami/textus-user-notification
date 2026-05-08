@@ -178,6 +178,21 @@ DismissNotification
 ###### TYPE
 NotificationResult
 
+#### markAllMyNotificationsRead
+
+##### TYPE
+COMMAND
+
+##### INPUT
+
+###### TYPE
+MarkAllMyNotificationsRead
+
+##### OUTPUT
+
+###### TYPE
+NotificationSummaryResult
+
 ## Delivery
 
 ### DESCRIPTION
@@ -288,14 +303,18 @@ extends = ["SimpleEntity"]
 
 ### DESCRIPTION
 
-A notification addressed to one user account.
+A notification addressed to a direct user, multicast audience, or broadcast
+audience. Multicast and broadcast notifications are stored once; per-user read
+state is stored in NotificationUserState.
 
 ### ATTRIBUTE
 
 | name            | type     | multiplicity |
 |-----------------+----------+--------------|
 | id              | entityid | 1            |
-| recipientUserId | string   | 1            |
+| audienceKind    | string   | ?            |
+| recipientUserId | string   | ?            |
+| audienceQueryJson | string | ?            |
 | senderUserId    | string   | ?            |
 | notificationType| string   | 1            |
 | channel         | string   | 1            |
@@ -311,6 +330,29 @@ A notification addressed to one user account.
 | sentAt          | instant  | ?            |
 | readAt          | instant  | ?            |
 | dismissedAt     | instant  | ?            |
+
+## NotificationUserState
+
+### FEATURES
+
+extends = ["SimpleEntity"]
+
+### DESCRIPTION
+
+Per-user state for one notification. This is the read/dismiss state for direct,
+multicast, and broadcast notifications.
+
+### ATTRIBUTE
+
+| name           | type     | multiplicity |
+|----------------+----------+--------------|
+| id             | entityid | 1            |
+| notificationId | entityid | 1            |
+| userAccountId  | string   | 1            |
+| readAt         | instant  | ?            |
+| dismissedAt    | instant  | ?            |
+| createdAt      | instant  | ?            |
+| updatedAt      | instant  | ?            |
 
 ## NotificationDeliveryAttempt
 
@@ -374,7 +416,9 @@ Command payload for creating a user notification.
 
 | name            | type    | multiplicity |
 |-----------------+---------+--------------|
-| recipientUserId | string  | 1            |
+| audienceKind    | string  | ?            |
+| recipientUserId | string  | ?            |
+| audienceQueryJson | string| ?            |
 | senderUserId    | string  | ?            |
 | notificationType| string  | 1            |
 | channel         | string  | 1            |
@@ -451,6 +495,21 @@ Command payload for dismissing the current authenticated user's notification.
 | name | type     | multiplicity |
 |------+----------+--------------|
 | id   | entityid | 1            |
+
+## MarkAllMyNotificationsRead
+
+### DESCRIPTION
+
+Command payload for marking every visible notification read for the current
+authenticated user.
+
+### ATTRIBUTE
+
+| name             | type   | multiplicity |
+|------------------+--------+--------------|
+| notificationType | string | ?            |
+| channel          | string | ?            |
+| includeDismissed | boolean| ?            |
 
 # QUERY
 
