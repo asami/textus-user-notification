@@ -33,6 +33,19 @@ expose:
   textus-user-notification.delivery.search-delivery-attempts: protected
   textus-user-notification.preference.create-notification-preference: protected
   textus-user-notification.preference.search-notification-preferences: protected
+authorization:
+  textus-user-notification.notification.get-notification-summary:
+    requireAuthenticated: true
+  textus-user-notification.notification.search-my-notifications:
+    requireAuthenticated: true
+  textus-user-notification.notification.get-my-notification:
+    requireAuthenticated: true
+  textus-user-notification.notification.mark-notification-read:
+    requireAuthenticated: true
+  textus-user-notification.notification.mark-all-my-notifications-read:
+    requireAuthenticated: true
+  textus-user-notification.notification.dismiss-notification:
+    requireAuthenticated: true
 form:
   textus-user-notification.notification.create-notification:
     enabled: true

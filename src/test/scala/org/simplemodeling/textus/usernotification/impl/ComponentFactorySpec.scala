@@ -147,7 +147,11 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       _rows(record) shouldBe empty
       record.getInt("fetchedCount").orElse(record.getInt("fetched_count")) shouldBe Some(0)
       record.getInt("unreadCount").orElse(record.getInt("unread_count")) shouldBe Some(0)
-      record.getString("mark_all_read_disabled") shouldBe Some("disabled")
+      record.getString("view_mode") shouldBe Some("unread")
+      record.getBoolean("can_mark_all_read").orElse(record.getBoolean("canMarkAllRead")) shouldBe empty
+      record.getString("mark_all_read_disabled") shouldBe empty
+      record.getString("unread_filter_class") shouldBe empty
+      record.getString("all_filter_class") shouldBe empty
     }
 
     "load, mark read, and dismiss only current-user notifications" in {
@@ -217,7 +221,11 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         "unreadOnly" -> "false"
       ))
       allRecord.getInt("unreadCount").orElse(allRecord.getInt("unread_count")) shouldBe Some(0)
-      allRecord.getString("mark_all_read_disabled") shouldBe Some("disabled")
+      allRecord.getString("view_mode") shouldBe Some("all")
+      allRecord.getBoolean("can_mark_all_read").orElse(allRecord.getBoolean("canMarkAllRead")) shouldBe empty
+      allRecord.getString("mark_all_read_disabled") shouldBe empty
+      allRecord.getString("unread_filter_class") shouldBe empty
+      allRecord.getString("all_filter_class") shouldBe empty
     }
 
     "publish a standalone notifications web app contract" in {
@@ -229,6 +237,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       val appList = scala.io.Source.fromFile("src/main/web/notifications/notifications__success.html", "UTF-8").mkString
       val detail = scala.io.Source.fromFile("src/main/web/notification__success.html", "UTF-8").mkString
       val appDetail = scala.io.Source.fromFile("src/main/web/notifications/notification__success.html", "UTF-8").mkString
+      val forbidden = scala.io.Source.fromFile("src/main/web/notifications/__403.html", "UTF-8").mkString
       val adminPage = scala.io.Source.fromFile("src/main/web/admin/notifications.html", "UTF-8").mkString
 
       webDescriptor should include ("name: notifications")
@@ -239,6 +248,9 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       webDescriptor should include ("path: /web/notifications")
       webDescriptor should include ("component: textus-user-notification")
       webDescriptor should include ("search-my-notifications: protected")
+      webDescriptor should include ("authorization:")
+      webDescriptor should include ("textus-user-notification.notification.search-my-notifications:")
+      webDescriptor should include ("requireAuthenticated: true")
       webDescriptor should include ("notificationType:")
       webDescriptor should include ("values: [cncf.job]")
       webDescriptor should include ("channel:")
@@ -274,9 +286,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       list should include ("""total="result.body.data.total_count"""")
       list should include ("Unread")
       list should include ("All")
-      list should include ("result.body.data.unread_filter_class")
-      list should include ("result.body.data.all_filter_class")
-      list should include ("result.body.data.mark_all_read_disabled")
+      list should include ("""data-notification-view="${result.body.data.view_mode}"""")
+      list should include ("notification-view-unread")
+      list should include ("notification-view-all")
+      list should not include ("result.body.data.unread_filter_class")
+      list should not include ("result.body.data.all_filter_class")
+      list should include ("""data-notification-unread-count="${result.body.data.unread_count}"""")
+      list should include ("notification-mark-all-read-enabled")
+      list should include ("""notification-mark-all-read-disabled" type="button" disabled""")
+      list should not include ("result.body.data.mark_all_read_disabled")
       list should not include ("notification-result-type")
       list should not include ("notification-result-channel")
       list should include ("/form/textus-user-notification/notification/mark-all-my-notifications-read")
@@ -288,6 +306,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       detail should include ("/web/notifications")
       appDetail should include ("/form/textus-user-notification/notification/dismiss-notification")
       appDetail should include ("/web/notifications")
+      forbidden should include ("Sign in required")
+      forbidden should include ("/web/textus-user-account/signin?returnTo=%2Fweb%2Fnotifications")
       adminPage should include ("Notification Admin")
       adminPage should include ("card")
       adminPage should include ("/web/textus-user-notification/admin/entities/notification")

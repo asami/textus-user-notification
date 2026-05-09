@@ -5,19 +5,35 @@
   </div>
 </section>
 
+<style>
+  .notification-view-toggle[data-notification-view="unread"] .notification-view-unread,
+  .notification-view-toggle[data-notification-view="all"] .notification-view-all {
+    color: #fff;
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+  }
+  .notification-bulk-action[data-notification-unread-count="0"] .notification-mark-all-read-enabled {
+    display: none;
+  }
+  .notification-bulk-action:not([data-notification-unread-count="0"]) .notification-mark-all-read-disabled {
+    display: none;
+  }
+</style>
+
 <section class="card mb-3">
   <div class="card-body d-flex flex-wrap align-items-end justify-content-between gap-3">
     <div>
       <div class="form-label mb-2">View</div>
-      <div class="btn-group" role="group" aria-label="Notification view">
-        <a class="${result.body.data.unread_filter_class}" href="/web/notifications">Unread</a>
-        <a class="${result.body.data.all_filter_class}" href="/web/notifications?unreadOnly=false">All</a>
+      <div class="btn-group notification-view-toggle" role="group" aria-label="Notification view" data-notification-view="${result.body.data.view_mode}">
+        <a class="btn btn-outline-secondary notification-view-unread" href="/web/notifications">Unread</a>
+        <a class="btn btn-outline-secondary notification-view-all" href="/web/notifications?unreadOnly=false">All</a>
       </div>
     </div>
-    <form action="/form/textus-user-notification/notification/mark-all-my-notifications-read" method="post">
+    <form class="notification-bulk-action" action="/form/textus-user-notification/notification/mark-all-my-notifications-read" method="post" data-notification-unread-count="${result.body.data.unread_count}" onsubmit="return this.dataset.notificationUnreadCount !== '0'">
       <div class="form-label mb-2">Bulk action</div>
       <input type="hidden" name="textus.form.page" value="notifications">
-      <button class="btn btn-outline-secondary" type="submit" ${result.body.data.mark_all_read_disabled}>Mark all read</button>
+      <button class="btn btn-outline-secondary notification-mark-all-read-enabled" type="submit">Mark all read</button>
+      <button class="btn btn-outline-secondary notification-mark-all-read-disabled" type="button" disabled>No unread notifications</button>
     </form>
   </div>
 </section>
