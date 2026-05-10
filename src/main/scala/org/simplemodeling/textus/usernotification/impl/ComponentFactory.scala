@@ -5,6 +5,7 @@ import java.time.Instant
 import cats.syntax.all.*
 import org.goldenport.Consequence
 import org.goldenport.cncf.action.{Action, ActionCall}
+import org.goldenport.cncf.composite.{CompositeQueryResponse, NamedQuery}
 import org.goldenport.cncf.component.{Component, ComponentCreate, ComponentId}
 import org.goldenport.cncf.context.ExecutionContext
 import org.goldenport.cncf.directive.Query
@@ -557,44 +558,54 @@ final class UserNotificationPrimaryComponent extends UserNotificationComponent {
 final case class TextusUserNotificationPageContextProvider(
   component: UserNotificationPrimaryComponent
 ) extends WebPageContextProvider {
-  def resolve(
-    request: WebPageContextRequest
-  )(using ctx: ExecutionContext): Consequence[WebPageContext] =
+  private val SummaryQueryName = "notification.getNotificationSummary"
+
+  override def providedKeys: Vector[String] =
+    Vector(
+      "pageContext.notification.available",
+      "pageContext.notification.unconfirmedCount",
+      "pageContext.notification.indicatorHidden",
+      "pageContext.notification.badgeHidden"
+    )
+
+  override def queries(request: WebPageContextRequest): Vector[NamedQuery] =
     request.sessionId.filter(_.nonEmpty) match {
       case Some(sessionId) if request.authenticated =>
-        _notification_summary(sessionId).map { count =>
-          WebPageContext(Map(
-            "pageContext.notification.available" -> "true",
-            "pageContext.notification.unconfirmedCount" -> count.toString,
-            "pageContext.notification.indicatorHidden" -> "",
-            "pageContext.notification.badgeHidden" -> (if (count > 0) "" else "hidden")
-          ))
-        }
+        Vector(NamedQuery(
+          SummaryQueryName,
+          Request.of(
+            component = UserNotificationComponent.name,
+            service = "Notification",
+            operation = "getNotificationSummary",
+            properties = List(Property("x-textus-session", sessionId, None))
+          ),
+          required = false
+        ))
       case _ =>
+        Vector.empty
+    }
+
+  override def resolve(
+    request: WebPageContextRequest,
+    response: CompositeQueryResponse
+  )(using ctx: ExecutionContext): Consequence[WebPageContext] =
+    response.optionalRecord(SummaryQueryName) match {
+      case Some(record) =>
+        val count = record.getInt("unconfirmedCount").orElse(record.getInt("unconfirmed_count")).getOrElse(0)
+        Consequence.success(WebPageContext(Map(
+          "pageContext.notification.available" -> "true",
+          "pageContext.notification.unconfirmedCount" -> count.toString,
+          "pageContext.notification.indicatorHidden" -> "",
+          "pageContext.notification.badgeHidden" -> (if (count > 0) "" else "hidden")
+        )))
+      case None =>
         Consequence.success(WebPageContext.empty)
     }
 
-  private def _notification_summary(
-    sessionId: String
-  )(using ExecutionContext): Consequence[Int] = {
-    val operation = Request.of(
-      component = UserNotificationComponent.name,
-      service = "Notification",
-      operation = "getNotificationSummary",
-      properties = List(Property("x-textus-session", sessionId, None))
-    )
-    component.logic.makeOperationRequest(operation).flatMap {
-      case action: Action =>
-        component.logic.executeAction(action, summon[ExecutionContext]).map {
-          case OperationResponse.RecordResponse(record) =>
-            record.getInt("unconfirmedCount").orElse(record.getInt("unconfirmed_count")).getOrElse(0)
-          case _ =>
-            0
-        }
-      case _ =>
-        Consequence.operationInvalid("textus-user-notification.getNotificationSummary", "operation did not resolve to Action")
-    }
-  }
+  override def resolve(
+    request: WebPageContextRequest
+  )(using ctx: ExecutionContext): Consequence[WebPageContext] =
+    Consequence.success(WebPageContext.empty)
 }
 
 final case class TextusUserNotificationProvider(
