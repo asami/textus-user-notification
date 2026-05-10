@@ -10,6 +10,7 @@ import org.goldenport.cncf.context.ExecutionContext
 import org.goldenport.cncf.directive.Query
 import org.goldenport.cncf.entity.{EntityQuery, EntitySearchScope, EntityVisibilityScope}
 import org.goldenport.cncf.entity.runtime.EntityQueryFieldResolver
+import org.goldenport.cncf.http.{WebPageContext, WebPageContextProvider, WebPageContextRequest}
 import org.goldenport.cncf.security.SecuritySubject
 import org.goldenport.cncf.unitofwork.ExecUowM
 import org.goldenport.cncf.usernotification.{UserNotificationProvider, UserNotificationRequest, UserNotificationResult}
@@ -106,7 +107,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       for {
         subject <- exec_from(_authenticated_subject)
         notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_user(subject.subjectId)
+        states <- _states_for_notifications(subject.subjectId, notifications)
       } yield {
         val count = notifications.count { n =>
           !_is_dismissed(n, states) && _is_unread(n, states)
@@ -124,7 +125,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       for {
         subject <- exec_from(_authenticated_subject)
         notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_user(subject.subjectId)
+        states <- _states_for_notifications(subject.subjectId, notifications)
       } yield {
         val unreadOnly = _boolean(action.record, "unreadOnly").getOrElse(true)
         val includeDismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
@@ -201,14 +202,14 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       for {
         subject <- exec_from(_authenticated_subject)
         notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_user(subject.subjectId)
+        states <- _states_for_notifications(subject.subjectId, notifications)
         includeDismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
         targets = notifications.filter { n =>
           (includeDismissed || !_is_dismissed(n, states)) &&
             _is_unread(n, states)
         }
         marked <- targets.traverse(n => _mark_read(n, subject))
-        nextStates <- _states_for_user(subject.subjectId)
+        nextStates <- _states_for_notifications(subject.subjectId, notifications)
       } yield {
         val unconfirmed = notifications.count { n =>
           !_is_dismissed(n, nextStates) && _is_unread(n, nextStates)
@@ -245,6 +246,18 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       Record.dataAuto(fields*)
     }
 
+    protected final def _notification_filter_query(
+      source: Record
+    ): Record = {
+      val fields =
+        Vector(
+          source.getString("notificationType").filter(_.trim.nonEmpty).map("notificationType" -> _),
+          source.getString("channel").filter(_.trim.nonEmpty).map("channel" -> _),
+          source.getString("status").filter(_.trim.nonEmpty).map("status" -> _)
+        ).flatten
+      Record.dataAuto(fields*)
+    }
+
     protected final def _search_notifications(
       source: Record
     ): ExecUowM[Vector[NotificationEntity]] =
@@ -264,11 +277,25 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       subject: SecuritySubject
     ): ExecUowM[Vector[NotificationEntity]] =
       for {
-        direct <- _search_notifications(source ++ Record.dataAuto("recipientUserId" -> subject.subjectId))
-        broadcast <- _search_notifications(source ++ Record.dataAuto("audienceKind" -> "broadcast"))
-        multicast <- _search_notifications(source ++ Record.dataAuto("audienceKind" -> "multicast"))
+        fields <- exec_pure(EntityQueryFieldResolver(core.component, "Notification"))
+        filter = Query.toExpr(_notification_filter_query(source))
+        audience = Query.Or(Vector(
+          Query.Eq("recipientUserId", subject.subjectId),
+          Query.In("audienceKind", Vector("broadcast", "multicast"))
+        ))
+        query = Query.plan(
+          Record.empty,
+          where = Query.And(Vector(filter, audience))
+        )
+        entityQuery = EntityQuery[NotificationEntity](
+          NotificationQuery.collectionId,
+          fields.rewrite(query),
+          scope = EntitySearchScope.Store,
+          visibilityScope = Some(EntityVisibilityScope.Admin)
+        )
+        result <- entity_search[NotificationEntity](entityQuery)
       } yield {
-        (direct ++ broadcast ++ multicast)
+        result.data.map(n => n.withId(_canonical_id(n.id)))
           .filter(_visible_to(_, subject))
           .groupBy(_.id.value)
           .values
@@ -289,6 +316,15 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
         result <- entity_search[NotificationUserStateEntity](query)
       } yield result.data.map(s => _canonical_state(s).notificationId.value -> _canonical_state(s)).toMap
+
+    protected final def _states_for_notifications(
+      userId: String,
+      notifications: Vector[NotificationEntity]
+    ): ExecUowM[Map[String, NotificationUserStateEntity]] =
+      if (notifications.isEmpty)
+        exec_pure(Map.empty)
+      else
+        _states_for_user(userId)
 
     protected final def _load_my_notification(
       record: Record
@@ -513,6 +549,52 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
 final class UserNotificationPrimaryComponent extends UserNotificationComponent {
   override def userNotificationProviders: Vector[UserNotificationProvider] =
     Vector(TextusUserNotificationProvider(this))
+
+  override def webPageContextProviders: Vector[WebPageContextProvider] =
+    Vector(TextusUserNotificationPageContextProvider(this))
+}
+
+final case class TextusUserNotificationPageContextProvider(
+  component: UserNotificationPrimaryComponent
+) extends WebPageContextProvider {
+  def resolve(
+    request: WebPageContextRequest
+  )(using ctx: ExecutionContext): Consequence[WebPageContext] =
+    request.sessionId.filter(_.nonEmpty) match {
+      case Some(sessionId) if request.authenticated =>
+        _notification_summary(sessionId).map { count =>
+          WebPageContext(Map(
+            "pageContext.notification.available" -> "true",
+            "pageContext.notification.unconfirmedCount" -> count.toString,
+            "pageContext.notification.indicatorHidden" -> "",
+            "pageContext.notification.badgeHidden" -> (if (count > 0) "" else "hidden")
+          ))
+        }
+      case _ =>
+        Consequence.success(WebPageContext.empty)
+    }
+
+  private def _notification_summary(
+    sessionId: String
+  )(using ExecutionContext): Consequence[Int] = {
+    val operation = Request.of(
+      component = UserNotificationComponent.name,
+      service = "Notification",
+      operation = "getNotificationSummary",
+      properties = List(Property("x-textus-session", sessionId, None))
+    )
+    component.logic.makeOperationRequest(operation).flatMap {
+      case action: Action =>
+        component.logic.executeAction(action, summon[ExecutionContext]).map {
+          case OperationResponse.RecordResponse(record) =>
+            record.getInt("unconfirmedCount").orElse(record.getInt("unconfirmed_count")).getOrElse(0)
+          case _ =>
+            0
+        }
+      case _ =>
+        Consequence.operationInvalid("textus-user-notification.getNotificationSummary", "operation did not resolve to Action")
+    }
+  }
 }
 
 final case class TextusUserNotificationProvider(
