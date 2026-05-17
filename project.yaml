@@ -1,0 +1,29 @@
+project:
+  name: textus-user-notification
+  title: Textus User Notification Component
+  path: components/textus/user-notification
+  kind: car
+  summary: User notification inbox and delivery component for Textus applications.
+  summary_i18n:
+    ja: Textus アプリケーション向けの利用者通知・配信コンポーネントです。
+  description: Provides user notifications, notification delivery attempts, preferences, user read state, inbox pages, badge summary, and operational admin views as a reusable CNCF component.
+  description_i18n:
+    ja: >
+      利用者通知、配信試行、通知設定、利用者別既読状態、通知一覧画面、
+      バッジ概要、運用管理画面を再利用可能な CNCF コンポーネントとして提供します。
+
+publication:
+  source_manifest:
+    enabled: false
+
+packaging:
+  kind: car
+  car:
+    source_dir: src/main/car
+
+warehouse:
+  repository_artifacts:
+    include:
+      - car
+    modules:
+      - textus-user-notification

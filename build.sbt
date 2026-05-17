@@ -27,7 +27,7 @@ lazy val root = project
   .settings(
     organization := "org.textus",
     name := "textus-user-notification",
-    version := "0.1.0-SNAPSHOT",
+    version := "0.1.0",
 
     scalaVersion := scala3Version,
 

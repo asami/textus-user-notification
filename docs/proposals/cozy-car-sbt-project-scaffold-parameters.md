@@ -260,6 +260,63 @@ Expected coverage:
 - componentlets match selected style
 - ServiceLoader file contains generated factory class
 
+### `--project-yaml`
+
+Generate Git-managed component registration metadata in `project.yaml`.
+
+`.cozy/` should not be the place for information that must be committed to Git. It should stay local-only and contain machine-specific paths, cache configuration, and developer preferences.
+
+Recommended split:
+
+- `project.yaml`: component registration metadata, publication identity, packaging shape, artifact module names.
+- `.cozy/config.yaml`: local absolute paths such as publication output directories, local warehouse repositories, and delegate project paths.
+
+Example `project.yaml`:
+
+```yaml
+project:
+  name: textus-user-notification
+  title: Textus User Notification Component
+  path: components/textus/user-notification
+  kind: car
+
+publication:
+  source_manifest:
+    enabled: false
+
+packaging:
+  kind: car
+  car:
+    source_dir: src/main/car
+
+warehouse:
+  repository_artifacts:
+    include:
+      - car
+    modules:
+      - textus-user-notification
+```
+
+Example local `.cozy/config.yaml`:
+
+```yaml
+generation:
+  delegate:
+    project_dir: /Users/asami/src/dev2025/cozy
+
+publication:
+  output: /Users/asami/src/dev2025/simplemodeling-org/src/main/publication
+
+warehouse:
+  repository: /Users/asami/src/maven-repository
+```
+
+When `--project-yaml` is enabled, generated `.gitignore` should include:
+
+```gitignore
+.cozy/
+```
+
 ## Bug Fixes
 
 ### Fix invalid `build.sbt` delimiter in generated scaffold
@@ -333,12 +390,13 @@ cozy car-sbt-project \
   --version=0.1.0-SNAPSHOT \
   --bounded-context=user-notification \
   --domain=notification \
+  --project-yaml \
   --gitignore \
   --readme \
   --tests
 ```
 
-This command should produce a compiling project without manual package, SBT metadata, ServiceLoader, or basic repository edits.
+This command should produce a compiling project without manual package, SBT metadata, ServiceLoader, committed project metadata, or basic repository edits.
 
 ## Optional Full Starter CLI
 
@@ -359,6 +417,7 @@ cozy car-sbt-project \
   --entities=Notification,NotificationDeliveryAttempt,NotificationPreference \
   --web=admin \
   --web-expose-default=protected \
+  --project-yaml \
   --gitignore \
   --readme \
   --tests
@@ -370,6 +429,7 @@ cozy car-sbt-project \
 2. Add `--component`, `--package`, `--organization`, `--name`, `--version`.
 3. Derive ServiceLoader and `BuildVersion.scala` from package/name parameters.
 4. Add `--bounded-context` and `--domain`.
-5. Add `.gitignore`, README, and basic test generation flags.
-6. Add model-driven service/entity starter generation.
-7. Add configurable web descriptor generation.
+5. Add `--project-yaml` and keep `.cozy/` for local-only settings.
+6. Add `.gitignore`, README, and basic test generation flags.
+7. Add model-driven service/entity starter generation.
+8. Add configurable web descriptor generation.
