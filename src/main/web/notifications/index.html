@@ -5,10 +5,16 @@
   </div>
 </section>
 
+<textus:capability-message capability="notification:read" policy="authenticated" login="true" login-href="/web/textus-user-account/signin?returnTo=%2Fweb%2Fnotifications">
+  Sign in to view notifications addressed to your account.
+</textus:capability-message>
+
 <textus:operation-result
   component="textus-user-notification"
   service="notification"
   operation="search-my-notifications"
+  data-textus-capability="notification:read"
+  data-textus-capability-policy="authenticated"
   debug-label="Notifications list"
   textus.form.page="notifications"
   limit="100"

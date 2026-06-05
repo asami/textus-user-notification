@@ -7,3 +7,4 @@ project/project/target/
 .scala-build/
 .idea/
 .DS_Store
+maven-local

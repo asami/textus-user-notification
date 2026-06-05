@@ -89,6 +89,21 @@ lazy val root = project
       if (source.isFile) Some("org.simplemodeling.textus.usernotification.impl.ComponentFactory") else None
     },
 
+    versionScheme := Some("early-semver"),
+    publishMavenStyle := true,
+    publishTo := {
+      val repo = sys.env.get("SIMPLEMODELING_MAVEN_LOCAL")
+        .map(file)
+        .getOrElse(baseDirectory.value / "maven-local")
+
+      Some(
+        Resolver.file(
+          "local-simplemodeling-maven",
+          repo
+        )
+      )
+    },
+
     Compile / resourceGenerators += Def.task {
       cozyBundleFactoryClassName.value.map { classname =>
         val out = (Compile / resourceManaged).value / "META-INF" / "services" / "org.goldenport.cncf.component.Component$BundleFactory"
