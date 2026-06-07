@@ -19,6 +19,37 @@ sbt --batch test
 
 `sbt compile` delegates model generation to `cozy` and writes generated Scala sources under `target/scala-3.3.7/src_managed`.
 
+## Development Server
+
+Use the installed `cncf` launcher by default:
+
+```bash
+scripts/run-server.sh
+```
+
+When the launcher itself is under development, point `CNCF_LAUNCHER_CMD` at a
+launcher-provided development command or local wrapper:
+
+```bash
+CNCF_LAUNCHER_CMD=/path/to/dev-cncf-launcher \
+scripts/run-server.sh
+```
+
+When a local CNCF runtime checkout is needed, put it in Git-ignored
+`.cncf/launcher.yaml`:
+
+```yaml
+runtime:
+  dev-dir: /path/to/cloud-native-component-framework
+```
+
+The component repository does not resolve the CNCF runtime version or assemble
+the runtime classpath during standard server startup. That belongs to the
+`cncf` launcher and launcher configuration. Keep Git-managed launcher settings
+in `conf/cncf/launcher.yaml` and CNCF runtime settings in
+`conf/cncf/config.yaml`; use `.cncf/launcher.yaml` and `.cncf/config.yaml` for
+local overrides.
+
 ## Initial Scope
 
 - `Notification`: user-addressed message records.
@@ -35,6 +66,7 @@ version := "0.1.0"
 ```
 
 Git に登録するコンポーネント情報は `project.yaml` で管理する。
+Git管理する Cozy operation defaults は `conf/cozy/config.yaml` に置き、
 `.cozy/config.yaml` は個人環境のローカルパスだけを置く。
 
 ```yaml
@@ -61,7 +93,8 @@ warehouse:
       - textus-user-notification
 ```
 
-ローカル出力先は Git 管理外の `.cozy/config.yaml` に置く。
+共通のローカル出力方針は `conf/cozy/config.yaml`、個人環境のローカル出力先は
+Git 管理外の `.cozy/config.yaml` に置く。
 
 ```yaml
 publication:

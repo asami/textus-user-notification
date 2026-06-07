@@ -2,6 +2,7 @@ target/
 project/target/
 project/project/target/
 .cozy/
+.cncf/
 .bsp/
 .metals/
 .scala-build/
