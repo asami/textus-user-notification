@@ -27,13 +27,16 @@ Use the installed `cncf` launcher by default:
 scripts/run-server.sh
 ```
 
-When the launcher itself is under development, point `CNCF_LAUNCHER_CMD` at a
-launcher-provided development command or local wrapper:
+When the launcher itself is under development as an sbt project, point
+`CNCF_LAUNCHER_DEV_DIR` at that checkout:
 
 ```bash
-CNCF_LAUNCHER_CMD=/path/to/dev-cncf-launcher \
+CNCF_LAUNCHER_DEV_DIR=<cncf-launcher-checkout> \
 scripts/run-server.sh
 ```
+
+If the launcher project provides an executable wrapper, `CNCF_LAUNCHER_CMD`
+can still point at that command.
 
 When a local CNCF runtime checkout is needed, put it in Git-ignored
 `.cncf/launcher.yaml`:
