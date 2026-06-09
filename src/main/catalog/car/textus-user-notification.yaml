@@ -10,7 +10,7 @@ versions:
     channel: stable
     status: active
     component: textus-user-notification
-    publishedAt: 2026-05-25T21:44:55.95138+09:00
+    publishedAt: 2026-06-09T20:37:13.65263+09:00
     file: repository/car/textus-user-notification/0.1.0/textus-user-notification-0.1.0.car
     checksum:
-      sha256: d6a1debf527a46ac23325c9036619a55043e951c63edb5ec944264f4de8f3a50
+      sha256: 86425886147b8e4f02fe55d82b8780939b316879e504a495fac03f60567c2d28

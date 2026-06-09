@@ -15,8 +15,8 @@ def sampleVersion(envName: String, fileName: String, fallback: String): String =
     }
     .getOrElse(fallback)
 
-val cncfVersion = sampleVersion("CNCF_VERSION", "cncf-version.conf", "0.4.7-SNAPSHOT")
-val simpleModelingModelVersion = sampleVersion("SIMPLEMODELING_MODEL_VERSION", "simplemodeling-model-version.conf", "0.1.7-SNAPSHOT")
+val cncfVersion = sampleVersion("CNCF_VERSION", "cncf-version.conf", "0.4.10")
+val simpleModelingModelVersion = sampleVersion("SIMPLEMODELING_MODEL_VERSION", "simplemodeling-model-version.conf", "0.1.7")
 val cncfCollaboratorApiVersion = "0.1.0"
 
 lazy val cozyBundleFactoryClassName = settingKey[Option[String]]("Optional Component.BundleFactory implementation class for ServiceLoader discovery.")
@@ -34,7 +34,7 @@ lazy val root = project
     resolvers += Resolver.defaultLocal,
     resolvers += Resolver.file("Local Ivy", file(Path.userHome.absolutePath + "/.ivy2/local"))(Resolver.ivyStylePatterns),
     resolvers += "Local Maven Repository" at ("file://" + Path.userHome.absolutePath + "/.m2/repository"),
-    resolvers += "SimpleModeling.org" at "https://www.simplemodeling.org/maven",
+    resolvers += "SimpleModeling.org" at "https://www.simplemodeling.org/repository/maven",
 
     libraryDependencies += "com.novocode" % "junit-interface" % "0.11" % "test",
     libraryDependencies += "org.typelevel" %% "cats-core" % "2.7.0",
@@ -71,6 +71,14 @@ lazy val root = project
       "boundedContext" -> "user-notification",
       "domain" -> "notification"
     ),
+    publish := {
+      val _ = cozyPublishCar.value
+      ()
+    },
+    publishLocal := {
+      val _ = cozyPublishLocalCar.value
+      ()
+    },
 
     Compile / sourceGenerators += Def.task {
       val out = (Compile / sourceManaged).value / "org" / "simplemodeling" / "textus" / "usernotification" / "meta" / "BuildVersion.scala"
