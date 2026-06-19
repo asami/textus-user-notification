@@ -623,7 +623,49 @@ Query payload for finding notification preferences for one user.
 | offset           | int    | ?            |
 | limit            | int    | ?            |
 
-# RESULT
+# VALUE
+
+## CreateNotificationResult
+
+### EXTENDS
+
+OperationResult
+
+## NotificationResult
+
+### EXTENDS
+
+OperationResult
+
+## SearchNotificationsResult
+
+### EXTENDS
+
+OperationResult
+
+## CreateDeliveryAttemptResult
+
+### EXTENDS
+
+OperationResult
+
+## SearchDeliveryAttemptsResult
+
+### EXTENDS
+
+OperationResult
+
+## CreateNotificationPreferenceResult
+
+### EXTENDS
+
+OperationResult
+
+## SearchNotificationPreferencesResult
+
+### EXTENDS
+
+OperationResult
 
 ## NotificationSummaryResult
 

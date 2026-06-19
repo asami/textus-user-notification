@@ -2,21 +2,8 @@ import org.goldenport.cozy.CozyPlugin.autoImport._
 import sbt.Keys.*
 
 val scala3Version = "3.3.7"
-def sampleVersion(envName: String, fileName: String, fallback: String): String =
-  sys.env.get(envName)
-    .orElse {
-      sys.env.get("CNCF_SAMPLES_ROOT").flatMap { root =>
-        val versionFile = file(root) / "versions" / fileName
-        if (versionFile.isFile)
-          Some(IO.read(versionFile).trim).filter(_.nonEmpty)
-        else
-          None
-      }
-    }
-    .getOrElse(fallback)
-
-val cncfVersion = sampleVersion("CNCF_VERSION", "cncf-version.conf", "0.4.10")
-val simpleModelingModelVersion = sampleVersion("SIMPLEMODELING_MODEL_VERSION", "simplemodeling-model-version.conf", "0.1.7")
+val cncfVersion = "0.4.11"
+val simpleModelingModelVersion = "0.1.7"
 val cncfCollaboratorApiVersion = "0.1.0"
 
 lazy val cozyBundleFactoryClassName = settingKey[Option[String]]("Optional Component.BundleFactory implementation class for ServiceLoader discovery.")
@@ -27,7 +14,7 @@ lazy val root = project
   .settings(
     organization := "org.textus",
     name := "textus-user-notification",
-    version := "0.1.0",
+    version := "0.1.1",
 
     scalaVersion := scala3Version,
 
@@ -63,9 +50,11 @@ lazy val root = project
     cozyGeneratorBackend := "cozy",
     cozyDelegateProjectDir := None,
     cozyDelegateCommand := Seq("cozy"),
-    cozyCncfVersion := cncfVersion,
-    cozySimpleModelingModelVersion := simpleModelingModelVersion,
-    cozyCncfCollaboratorApiVersion := cncfCollaboratorApiVersion,
+    cozyGenerationVersionOverrides ++= Map(
+      "generation.versions.cncf" -> cncfVersion,
+      "generation.versions.simplemodeling-model" -> simpleModelingModelVersion,
+      "generation.versions.cncf-collaborator-api" -> cncfCollaboratorApiVersion
+    ),
     cozyManifestMetadata ++= Map(
       "component" -> "textus-user-notification",
       "boundedContext" -> "user-notification",

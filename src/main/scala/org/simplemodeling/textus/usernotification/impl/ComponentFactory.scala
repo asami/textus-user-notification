@@ -416,7 +416,11 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       val base = Record(notification.toRecord().fields.filterNot { field =>
         field.key == "read_at" || field.key == "dismissed_at"
       })
-      base ++ Record.dataAuto(
+      val recipient = notification.recipientUserId.
+        map(x => Record.dataAuto("recipient_user_id" -> x)).
+        getOrElse(Record.empty)
+      base ++ recipient ++ Record.dataAuto(
+        "notification_type" -> notification.notificationType,
         "audience_kind" -> _audience_kind(notification),
         "read_at" -> readAt.map(_.toString).getOrElse(""),
         "dismissed_at" -> dismissedAt.map(_.toString).getOrElse(""),

@@ -1,8 +1,8 @@
 schemaVersion: 1
 kind: car
 artifactId: textus-user-notification
-recommended: 0.1.0
-latestStable: 0.1.0
+recommended: 0.1.1
+latestStable: 0.1.1
 status: active
 aliases: []
 versions:
@@ -14,3 +14,17 @@ versions:
     file: repository/car/textus-user-notification/0.1.0/textus-user-notification-0.1.0.car
     checksum:
       sha256: 86425886147b8e4f02fe55d82b8780939b316879e504a495fac03f60567c2d28
+  - version: 0.1.1
+    channel: stable
+    status: active
+    component: textus-user-notification
+    publishedAt: 2026-06-20T06:04:13.48857+09:00
+    file: repository/car/textus-user-notification/0.1.1/textus-user-notification-0.1.1.car
+    runtime:
+      cncf:
+        minimum: 0.4.11
+        excluded: []
+        tested:
+          - 0.4.11
+    checksum:
+      sha256: 6e9bc0bc235eae30242f9f8131d21139445e67b52b0f298e7d656d2487357d93

@@ -65,7 +65,7 @@ local overrides.
 version を `build.sbt` に設定する。現在の正式版は以下。
 
 ```scala
-version := "0.1.0"
+version := "0.1.1"
 ```
 
 Git に登録するコンポーネント情報は `project.yaml` で管理する。
