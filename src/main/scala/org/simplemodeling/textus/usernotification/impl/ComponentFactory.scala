@@ -145,9 +145,9 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
         result <- entity_search_internal[NotificationPreferenceEntity](query)
         matches = result.data.filter(preference =>
-          preference.userAccountId == userid &&
-            action.record.getString("notificationType").contains(preference.notificationType) &&
-            action.record.getString("channel").contains(preference.channel)
+          preference.userAccountId.value == userid &&
+            action.record.getString("notificationType").contains(preference.notificationType.value) &&
+            action.record.getString("channel").contains(preference.channel.value)
         )
         preferenceid <- matches match {
           case Vector() =>
@@ -208,9 +208,9 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
         result <- entity_search_internal[NotificationPreferenceEntity](query)
         filtered = result.data.filter { preference =>
-          userscope.forall(_ == preference.userAccountId) &&
-            action.record.getString("notificationType").forall(_ == preference.notificationType) &&
-            action.record.getString("channel").forall(_ == preference.channel) &&
+          userscope.forall(_ == preference.userAccountId.value) &&
+            action.record.getString("notificationType").forall(_ == preference.notificationType.value) &&
+            action.record.getString("channel").forall(_ == preference.channel.value) &&
             action.record.getBoolean("enabled").forall(_ == preference.enabled)
         }
         offset = action.record.getInt("offset").getOrElse(0).max(0)
@@ -264,12 +264,12 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        subject <- exec_from(_authenticated_subject)
-        notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_notifications(subject.subjectId, notifications)
+        subject <- exec_from(authenticated_subject)
+        notifications <- search_visible_notifications(action.record, subject)
+        states <- states_for_notifications(subject.subjectId, notifications)
       } yield {
         val count = notifications.count { n =>
-          !_is_dismissed(n, states) && _is_unread(n, states)
+          !is_dismissed(n, states) && is_unread(n, states)
         }
         OperationResponse(Record.dataAuto("unconfirmedCount" -> count))
       }
@@ -282,24 +282,24 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        subject <- exec_from(_authenticated_subject)
-        notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_notifications(subject.subjectId, notifications)
+        subject <- exec_from(authenticated_subject)
+        notifications <- search_visible_notifications(action.record, subject)
+        states <- states_for_notifications(subject.subjectId, notifications)
       } yield {
-        val unreadonly = _boolean(action.record, "unreadOnly").getOrElse(true)
-        val includedismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
+        val unreadonly = boolean(action.record, "unreadOnly").getOrElse(true)
+        val includedismissed = boolean(action.record, "includeDismissed").getOrElse(false)
         val offset = action.record.getInt("offset").getOrElse(0).max(0)
         val limit = action.record.getInt("limit").getOrElse(100).max(0)
         val filteredall = notifications.filter { n =>
-          (includedismissed || !_is_dismissed(n, states)) &&
-            (!unreadonly || _is_unread(n, states))
+          (includedismissed || !is_dismissed(n, states)) &&
+            (!unreadonly || is_unread(n, states))
         }
         val unreadcount = notifications.count { n =>
-          !_is_dismissed(n, states) && _is_unread(n, states)
+          !is_dismissed(n, states) && is_unread(n, states)
         }
         val filtered = filteredall.drop(offset).take(limit)
         OperationResponse(Record.dataAuto(
-          "data" -> filtered.map(n => _notification_record(n, states.get(n.id.value))),
+          "data" -> filtered.map(n => notification_record(n, states.get(n.id.value))),
           "total_count" -> filteredall.size,
           "totalCount" -> filteredall.size,
           "unread_count" -> unreadcount,
@@ -320,10 +320,10 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        notification <- _load_my_notification(action.record)
-        subject <- exec_from(_authenticated_subject)
-        state <- _mark_read(notification, subject)
-      } yield OperationResponse(_notification_record(notification, Some(state)))
+        notification <- load_my_notification(action.record)
+        subject <- exec_from(authenticated_subject)
+        state <- mark_read(notification, subject)
+      } yield OperationResponse(notification_record(notification, Some(state)))
   }
 
   private final case class MarkNotificationReadActionCallImpl(
@@ -333,10 +333,10 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        notification <- _load_my_notification(action.record)
-        subject <- exec_from(_authenticated_subject)
-        state <- _mark_read(notification, subject)
-      } yield OperationResponse(_notification_record(notification, Some(state)))
+        notification <- load_my_notification(action.record)
+        subject <- exec_from(authenticated_subject)
+        state <- mark_read(notification, subject)
+      } yield OperationResponse(notification_record(notification, Some(state)))
   }
 
   private final case class DismissNotificationActionCallImpl(
@@ -346,10 +346,10 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        notification <- _load_my_notification(action.record)
-        subject <- exec_from(_authenticated_subject)
-        state <- _dismiss(notification, subject)
-      } yield OperationResponse(_notification_record(notification, Some(state)))
+        notification <- load_my_notification(action.record)
+        subject <- exec_from(authenticated_subject)
+        state <- dismiss(notification, subject)
+      } yield OperationResponse(notification_record(notification, Some(state)))
   }
 
   private final case class MarkAllMyNotificationsReadActionCallImpl(
@@ -359,19 +359,19 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       with NotificationUserActionSupport {
     protected def build_Program: ExecUowM[OperationResponse] =
       for {
-        subject <- exec_from(_authenticated_subject)
-        notifications <- _search_visible_notifications(action.record, subject)
-        states <- _states_for_notifications(subject.subjectId, notifications)
-        includeDismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
+        subject <- exec_from(authenticated_subject)
+        notifications <- search_visible_notifications(action.record, subject)
+        states <- states_for_notifications(subject.subjectId, notifications)
+        includeDismissed = boolean(action.record, "includeDismissed").getOrElse(false)
         targets = notifications.filter { n =>
-          (includeDismissed || !_is_dismissed(n, states)) &&
-            _is_unread(n, states)
+          (includeDismissed || !is_dismissed(n, states)) &&
+            is_unread(n, states)
         }
-        marked <- targets.traverse(n => _mark_read(n, subject))
-        nextStates <- _states_for_notifications(subject.subjectId, notifications)
+        marked <- targets.traverse(n => mark_read(n, subject))
+        nextStates <- states_for_notifications(subject.subjectId, notifications)
       } yield {
         val unconfirmed = notifications.count { n =>
-          !_is_dismissed(n, nextStates) && _is_unread(n, nextStates)
+          !is_dismissed(n, nextStates) && is_unread(n, nextStates)
         }
         OperationResponse(Record.dataAuto(
           "markedCount" -> marked.size,
@@ -383,7 +383,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
   }
 
   private trait NotificationUserActionSupport { self: ActionCall =>
-    protected final def _authenticated_subject: Consequence[SecuritySubject] = {
+    protected final def authenticated_subject: Consequence[SecuritySubject] = {
       val subject = SecuritySubject.current(using executionContext)
       if (subject.isAuthenticated)
         Consequence.success(subject)
@@ -391,7 +391,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         Consequence.operationInvalid("notification user operation requires an authenticated subject")
     }
 
-    protected final def _notification_query(
+    protected final def notification_query(
       source: Record
     ): Record = {
       val fields =
@@ -405,7 +405,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       Record.dataAuto(fields*)
     }
 
-    protected final def _notification_filter_query(
+    protected final def notification_filter_query(
       source: Record
     ): Record = {
       val fields =
@@ -417,27 +417,27 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       Record.dataAuto(fields*)
     }
 
-    protected final def _search_notifications(
+    protected final def search_notifications(
       source: Record
     ): ExecUowM[Vector[NotificationEntity]] =
       for {
         fields <- exec_pure(EntityQueryFieldResolver(core.component, "Notification"))
         query = EntityQuery[NotificationEntity](
           NotificationQuery.collectionId,
-          fields.rewrite(Query.fromRecord(_notification_query(source))),
+          fields.rewrite(Query.fromRecord(notification_query(source))),
           scope = EntitySearchScope.Store,
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
         result <- entity_search[NotificationEntity](query)
       } yield result.data.map(n => n.withId(_canonical_id(n.id)))
 
-    protected final def _search_visible_notifications(
+    protected final def search_visible_notifications(
       source: Record,
       subject: SecuritySubject
     ): ExecUowM[Vector[NotificationEntity]] =
       for {
         fields <- exec_pure(EntityQueryFieldResolver(core.component, "Notification"))
-        filter = Query.toExpr(_notification_filter_query(source))
+        filter = Query.toExpr(notification_filter_query(source))
         audience = Query.Or(Vector(
           Query.Eq("recipientUserId", subject.subjectId),
           Query.In("audienceKind", Vector("broadcast", "multicast"))
@@ -455,14 +455,14 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         result <- entity_search[NotificationEntity](entityQuery)
       } yield {
         result.data.map(n => n.withId(_canonical_id(n.id)))
-          .filter(_visible_to(_, subject))
+          .filter(visible_to(_, subject))
           .groupBy(_.id.value)
           .values
           .flatMap(_.headOption)
           .toVector
       }
 
-    protected final def _states_for_user(
+    protected final def states_for_user(
       userid: String
     ): ExecUowM[Map[String, NotificationUserStateEntity]] =
       for {
@@ -476,22 +476,22 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         result <- entity_search[NotificationUserStateEntity](query)
       } yield result.data.map(s => _canonical_state(s).notificationId.value -> _canonical_state(s)).toMap
 
-    protected final def _states_for_notifications(
+    protected final def states_for_notifications(
       userid: String,
       notifications: Vector[NotificationEntity]
     ): ExecUowM[Map[String, NotificationUserStateEntity]] =
       if (notifications.isEmpty)
         exec_pure(Map.empty)
       else
-        _states_for_user(userid)
+        states_for_user(userid)
 
-    protected final def _load_my_notification(
+    protected final def load_my_notification(
       record: Record
     ): ExecUowM[NotificationEntity] =
       for {
-        subject <- exec_from(_authenticated_subject)
+        subject <- exec_from(authenticated_subject)
         ref <- exec_from(_entity_ref(record))
-        result <- _search_visible_notifications(Record.empty, subject)
+        result <- search_visible_notifications(Record.empty, subject)
         notification <- exec_from(
           result.find(_.id.value == ref).map(n => Consequence.success(n)).getOrElse(
             Consequence.operationInvalid("notification not found for current user")
@@ -499,14 +499,14 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
       } yield notification
 
-    protected final def _mark_read(
+    protected final def mark_read(
       notification: NotificationEntity,
       subject: SecuritySubject
     ): ExecUowM[NotificationUserStateEntity] =
       for {
-        states <- _states_for_user(subject.subjectId)
+        states <- states_for_user(subject.subjectId)
         now = current_instant
-        state <- _upsert_state(
+        state <- upsert_state(
           notification,
           subject.subjectId,
           states.get(notification.id.value),
@@ -515,14 +515,14 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
       } yield state
 
-    protected final def _dismiss(
+    protected final def dismiss(
       notification: NotificationEntity,
       subject: SecuritySubject
     ): ExecUowM[NotificationUserStateEntity] =
       for {
-        states <- _states_for_user(subject.subjectId)
+        states <- states_for_user(subject.subjectId)
         now = current_instant
-        state <- _upsert_state(
+        state <- upsert_state(
           notification,
           subject.subjectId,
           states.get(notification.id.value),
@@ -531,7 +531,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
       } yield state
 
-    protected final def _upsert_state(
+    protected final def upsert_state(
       notification: NotificationEntity,
       userid: String,
       current: Option[NotificationUserStateEntity],
@@ -546,7 +546,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
             dismissedAt = state.dismissedAt.orElse(dismissedat),
             updatedAt = Some(now)
           )
-          entity_update(updated).map(_ => updated)
+          entity_update_internal(updated).map(_ => updated)
         case None =>
           val record = Record.dataAuto(
             "notificationId" -> notification.id,
@@ -564,21 +564,38 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       }
     }
 
-    protected final def _notification_record(
+    protected final def notification_record(
       notification: NotificationEntity,
       state: Option[NotificationUserStateEntity]
     ): Record = {
       val readat = state.flatMap(_.readAt).orElse(_legacy_direct_read_at(notification, state))
       val dismissedat = state.flatMap(_.dismissedAt).orElse(_legacy_direct_dismissed_at(notification, state))
       val unread = readat.isEmpty
+      val projectedfields = Set(
+        "recipient_user_id",
+        "notification_type",
+        "channel",
+        "body",
+        "priority",
+        "status",
+        "action_url",
+        "audience_kind",
+        "read_at",
+        "dismissed_at"
+      )
       val base = Record(notification.toRecord().fields.filterNot { field =>
-        field.key == "read_at" || field.key == "dismissed_at"
+        projectedfields.contains(field.key)
       })
       val recipient = notification.recipientUserId.
-        map(x => Record.dataAuto("recipient_user_id" -> x)).
+        map(x => Record.dataAuto("recipient_user_id" -> x.value)).
         getOrElse(Record.empty)
       base ++ recipient ++ Record.dataAuto(
-        "notification_type" -> notification.notificationType,
+        "notification_type" -> notification.notificationType.value,
+        "channel" -> notification.channel.value,
+        "body" -> notification.body.value,
+        "priority" -> notification.priority.map(_.value).getOrElse(""),
+        "status" -> notification.status.value,
+        "action_url" -> notification.actionUrl.map(_.value).getOrElse(""),
         "audience_kind" -> _audience_kind(notification),
         "read_at" -> readat.map(_.toString).getOrElse(""),
         "dismissed_at" -> dismissedat.map(_.toString).getOrElse(""),
@@ -590,22 +607,22 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       )
     }
 
-    protected final def _visible_to(
+    protected final def visible_to(
       notification: NotificationEntity,
       subject: SecuritySubject
     ): Boolean =
       _audience_kind(notification) match {
         case "direct" =>
-          notification.recipientUserId.contains(subject.subjectId)
+          notification.recipientUserId.map(_.value).contains(subject.subjectId)
         case "broadcast" =>
           true
         case "multicast" =>
-          notification.audienceQueryJson.exists(_matches_audience_query(_, subject))
+          notification.audienceQueryJson.exists(x => _matches_audience_query(x.value, subject))
         case _ =>
           false
       }
 
-    protected final def _is_unread(
+    protected final def is_unread(
       notification: NotificationEntity,
       states: Map[String, NotificationUserStateEntity]
     ): Boolean =
@@ -613,7 +630,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         .orElse(notification.recipientUserId.flatMap(_ => notification.readAt))
         .isEmpty
 
-    protected final def _is_dismissed(
+    protected final def is_dismissed(
       notification: NotificationEntity,
       states: Map[String, NotificationUserStateEntity]
     ): Boolean =
@@ -634,7 +651,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       state.flatMap(_ => None).orElse(notification.recipientUserId.flatMap(_ => notification.dismissedAt))
 
     private def _audience_kind(notification: NotificationEntity): String =
-      notification.audienceKind.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty)
+      notification.audienceKind.map(_.value.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty)
         .getOrElse("direct")
 
     private def _matches_audience_query(
@@ -697,7 +714,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         case None => Consequence.operationInvalid("notification id is required")
       }
 
-    protected final def _boolean(
+    protected final def boolean(
       record: Record,
       key: String
     ): Option[Boolean] =

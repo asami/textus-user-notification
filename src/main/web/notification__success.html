@@ -1,7 +1,7 @@
 <section class="page-head d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
   <div>
-    <h1>${result.body.title}</h1>
-    <p class="text-secondary mb-0">${result.body.notification_type}</p>
+    <h1>${result.body.data.title}</h1>
+    <p class="text-secondary mb-0">${result.body.data.notification_type}</p>
   </div>
   <a class="btn btn-outline-secondary" href="/web/notifications">Back to notifications</a>
 </section>
@@ -10,20 +10,20 @@
   <div class="card-body">
     <dl class="row mb-0">
       <dt class="col-sm-3">Body</dt>
-      <dd class="col-sm-9">${result.body.body}</dd>
+      <dd class="col-sm-9">${result.body.data.body}</dd>
       <dt class="col-sm-3">Channel</dt>
-      <dd class="col-sm-9">${result.body.channel}</dd>
+      <dd class="col-sm-9">${result.body.data.channel}</dd>
       <dt class="col-sm-3">Status</dt>
-      <dd class="col-sm-9">${result.body.status}</dd>
+      <dd class="col-sm-9">${result.body.data.status}</dd>
       <dt class="col-sm-3">Created</dt>
-      <dd class="col-sm-9">${result.body.created_at}</dd>
+      <dd class="col-sm-9">${result.body.data.created_at}</dd>
       <dt class="col-sm-3">Read</dt>
-      <dd class="col-sm-9">${result.body.read_state_read_at}</dd>
+      <dd class="col-sm-9">${result.body.data.read_state_read_at}</dd>
       <dt class="col-sm-3">Dismissed</dt>
-      <dd class="col-sm-9">${result.body.dismissed_state_dismissed_at}</dd>
+      <dd class="col-sm-9">${result.body.data.dismissed_state_dismissed_at}</dd>
       <dt class="col-sm-3">Action</dt>
       <dd class="col-sm-9">
-        <a class="btn btn-sm btn-outline-primary" href="${result.body.action_url}">Open action</a>
+        <a class="btn btn-sm btn-outline-primary" href="${result.body.data.action_url}">Open action</a>
       </dd>
     </dl>
   </div>
@@ -31,7 +31,7 @@
 
 <div class="d-flex flex-wrap gap-2">
   <form action="/form/textus-user-notification/notification/dismiss-notification" method="post">
-    <input type="hidden" name="id" value="${result.body.id}">
+    <input type="hidden" name="id" value="${result.body.data.id}">
     <button class="btn btn-outline-danger" type="submit">Dismiss</button>
   </form>
 </div>

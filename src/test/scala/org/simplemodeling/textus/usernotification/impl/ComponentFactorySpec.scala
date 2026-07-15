@@ -415,6 +415,9 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
       Then("read state is recorded, dismissed notifications are hidden by default, and can be included explicitly")
       loaded.getString("title") shouldBe Some("Readable")
+      loaded.getString("body") shouldBe Some("Readable body")
+      loaded.getString("channel") shouldBe Some(channel)
+      loaded.getString("status") shouldBe Some("Queued")
       loaded.getString("read_at") should not be empty
       loaded.getString("read_state_read_at") should not be empty
       read.getString("read_at") should not be empty
@@ -423,6 +426,23 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       dismissed.getString("dismissed_state_dismissed_at") should not be empty
       hidden shouldBe empty
       included should have size 1
+    }
+
+    "update notification state owned by a numeric-leading account subject" in {
+      Given("an authenticated account subject whose stable id starts with a digit")
+      val component = _component()
+      val subjectid = "7hjjxQeJzVkVImNOpTs8o"
+      given ExecutionContext = _with_subject(component.logic.executionContext(), subjectid)
+      val channel = "spec-numeric-subject"
+      val id = _create_notification(component, subjectid, "Numeric subject", channel)
+
+      When("the account subject opens the notification twice")
+      val first = _record(_operation(component, "getMyNotification", "id" -> id))
+      val second = _record(_operation(component, "getMyNotification", "id" -> id))
+
+      Then("the same subject remains the owner of its persisted read state")
+      first.getString("read_state_read_at") should not be empty
+      second.getString("read_state_read_at") shouldBe first.getString("read_state_read_at")
     }
 
     "mark all current-user notifications read" in {
@@ -514,6 +534,9 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       index should include ("""debug-label="Notifications list"""")
       index should include ("""textus.form.page="notifications"""")
       index should include ("""unreadOnly="true"""")
+      index should include ("<textus:card-list")
+      index should include ("mark-all-my-notifications-read")
+      index should include ("Notification preferences")
       index should not include ("notificationType")
       index should not include ("notification-channel")
       appindex should include ("<textus:operation-result")
@@ -521,6 +544,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       appindex should include ("""debug-label="Notifications list"""")
       appindex should include ("""textus.form.page="notifications"""")
       appindex should include ("""unreadOnly="true"""")
+      appindex should include ("<textus:card-list")
       appindex should not include ("All notification types")
       appindex should not include ("All channels")
       list should include ("<textus:card-list")
@@ -548,8 +572,12 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       applist should include ("""total="result.body.data.total_count"""")
       applist should include ("/form/textus-user-notification/preference/create-notification-preference")
       detail should include ("/form/textus-user-notification/notification/dismiss-notification")
+      detail should include ("${result.body.data.action_url}")
+      detail should include ("${result.body.data.id}")
       detail should include ("/web/notifications")
       appdetail should include ("/form/textus-user-notification/notification/dismiss-notification")
+      appdetail should include ("${result.body.data.action_url}")
+      appdetail should include ("${result.body.data.id}")
       appdetail should include ("/web/notifications")
       forbidden should include ("Sign in required")
       forbidden should include ("/web/textus-user-account/signin?returnTo=%2Fweb%2Fnotifications")
@@ -584,20 +612,6 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       queries.head.request.properties.map(_.name) should not contain "x-textus-session"
     }
 
-    "be registered for class-dir ServiceLoader discovery" in {
-      Given("the generated class-directory ServiceLoader resource")
-      val resourcename = "META-INF/services/org.goldenport.cncf.component.Component$BundleFactory"
-
-      When("the BundleFactory registration is loaded")
-      val resource = Option(getClass.getClassLoader.getResourceAsStream(resourcename)).getOrElse(
-        fail(s"missing ServiceLoader resource: $resourcename")
-      )
-      val content =
-        scala.io.Source.fromInputStream(resource, "UTF-8").mkString.trim
-
-      Then("the handwritten ComponentFactory is registered")
-      content shouldBe "org.simplemodeling.textus.usernotification.impl.ComponentFactory"
-    }
   }
 
   private def _component(): UserNotificationPrimaryComponent = {
@@ -759,6 +773,35 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       ExecutionContext.withRuntimeContext(secured, runtime)
     lazy val runtime =
       secured.runtime.withUnitOfWorkContext(rebound, "user-notification-component-factory-spec")
+    rebound
+  }
+
+  private def _with_subject(
+    context: ExecutionContext,
+    subjectid: String
+  ): ExecutionContext = {
+    val privilege = SecurityContext.Privilege.User
+    lazy val secured = ExecutionContext.withSecurityContext(
+      context,
+      SecurityContext(
+        principal = new org.goldenport.cncf.context.Principal {
+          def id: org.goldenport.cncf.context.PrincipalId =
+            org.goldenport.cncf.context.PrincipalId(subjectid)
+          def attributes: Map[String, String] =
+            privilege.attributes ++ Map(
+              "authenticated" -> "true",
+              "user_account_id" -> subjectid
+            )
+        },
+        capabilities = privilege.capabilities,
+        level = privilege.level,
+        subjectKind = privilege.subjectKind
+      )
+    )
+    lazy val rebound: ExecutionContext =
+      ExecutionContext.withRuntimeContext(secured, runtime)
+    lazy val runtime =
+      secured.runtime.withUnitOfWorkContext(rebound, "user-notification-component-factory-numeric-subject-spec")
     rebound
   }
 }

@@ -397,14 +397,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationTitle
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationBody
 
 ### ATTRIBUTE
@@ -437,7 +429,13 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationActionUrl
+## UserNotificationActionReference
+
+### DESCRIPTION
+
+An application action target. It accepts either an application-relative Web
+route or an absolute URL, so it is intentionally distinct from the predefined
+absolute `url` datatype.
 
 ### ATTRIBUTE
 
@@ -493,22 +491,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationLocale
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
-## UserNotificationTimeZone
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 # ENTITY
 
 ## Notification
@@ -534,12 +516,12 @@ state is stored in NotificationUserState.
 | senderUserId    | UserNotificationAccountSubjectId | ?            |
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
-| title           | UserNotificationTitle | 1            |
+| title           | title    | 1            |
 | body            | UserNotificationBody | 1            |
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
-| actionUrl       | UserNotificationActionUrl | ?            |
+| actionUrl       | UserNotificationActionReference | ?            |
 | metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant  | ?            |
 | scheduledAt     | instant  | ?            |
@@ -617,8 +599,8 @@ Per-user opt-in or opt-out setting for a notification type and channel.
 | enabled          | boolean  | 1            |
 | quietHoursStart  | UserNotificationQuietHours | ?            |
 | quietHoursEnd    | UserNotificationQuietHours | ?            |
-| locale           | UserNotificationLocale | ?            |
-| timeZone         | UserNotificationTimeZone | ?            |
+| locale           | locale   | ?            |
+| timeZone         | timezone | ?            |
 
 # VALUE
 
@@ -640,12 +622,12 @@ Command payload for creating a user notification.
 | senderUserId    | UserNotificationAccountSubjectId | ?            |
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
-| title           | UserNotificationTitle | 1            |
+| title           | title    | 1            |
 | body            | UserNotificationBody | 1            |
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
-| actionUrl       | UserNotificationActionUrl | ?            |
+| actionUrl       | UserNotificationActionReference | ?            |
 | metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant | ?            |
 | scheduledAt     | instant | ?            |
@@ -691,8 +673,8 @@ Command payload for creating a per-user notification preference.
 | enabled          | boolean | 1            |
 | quietHoursStart  | UserNotificationQuietHours | ?            |
 | quietHoursEnd    | UserNotificationQuietHours | ?            |
-| locale           | UserNotificationLocale | ?            |
-| timeZone         | UserNotificationTimeZone | ?            |
+| locale           | locale   | ?            |
+| timeZone         | timezone | ?            |
 
 ## MarkNotificationRead
 
