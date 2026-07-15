@@ -3,7 +3,7 @@ import sbt.Keys.*
 
 val scala3Version = "3.3.8"
 val cncfVersion = "0.5.1-SNAPSHOT"
-val simpleModelingModelVersion = "0.1.8-SNAPSHOT"
+val simpleModelingModelVersion = "0.2.0-SNAPSHOT"
 val cncfCollaboratorApiVersion = "0.1.0"
 
 lazy val root = project

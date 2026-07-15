@@ -7,6 +7,7 @@ import cats.data.NonEmptyVector
 import scala.concurrent.{Await, Future}
 import scala.concurrent.duration.*
 
+import org.goldenport.Consequence
 import org.goldenport.cncf.component.{ComponentCreate, ComponentOrigin}
 import org.goldenport.cncf.context.{DataStoreContext, EntityStoreContext, ExecutionContext, ScopeContext, ScopeKind, SecurityContext}
 import org.goldenport.cncf.datastore.{DataStore, DataStoreSpace}
@@ -23,10 +24,11 @@ import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
-import org.simplemodeling.textus.usernotification.value.{CreateNotification, CreateNotificationPreference, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationPriority}
+import org.simplemodeling.textus.usernotification.value.{CreateNotification, CreateNotificationPreference, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationDeliveryResultStatus, UserNotificationPriority, UserNotificationStatus}
 
 final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
   "org.simplemodeling.textus.usernotification.impl.ComponentFactory" should {
+    "describe generated model contracts" which {
     "expose audience, channel, and priority as closed generated powertypes" in {
       Given("the notification powertypes generated from CML")
 
@@ -49,6 +51,54 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       _create_notification_input("direct", "custom-provider", "normal").isFaillure shouldBe true
       _create_notification_input("direct", "in_app", "critical").isFaillure shouldBe true
     }
+
+    "expose notification lifecycle and delivery outcomes as separate generated contracts" in {
+      Given("the notification lifecycle states, delivery outcomes, and state-machine metadata generated from CML")
+      val component = new UserNotificationComponent()
+
+      When("canonical and undeclared states are resolved")
+      val lifecycle = component.stateMachineDefinitions.find(_.name == "notificationLifecycle").getOrElse(
+        fail("notificationLifecycle state-machine metadata is missing")
+      )
+      val transitionevents = component.stateMachineTransitionRules.map(_.eventName)
+      val deliverystatus = UserNotificationComponent.DeliveryService.CreateDeliveryAttemptOperation.
+        specification.request.parameters.find(_.name == "status").getOrElse(
+          fail("createDeliveryAttempt status parameter metadata is missing")
+        )
+      val cmldeliverystatus = component.operationDefinitions.find(_.name == "createDeliveryAttempt").flatMap(
+        _.parameters.find(_.name == "status")
+      ).getOrElse(fail("createDeliveryAttempt CML status parameter metadata is missing"))
+
+      Then("notification state is a closed lifecycle vocabulary with explicit transition events")
+      UserNotificationStatus.from("Queued") shouldBe Some(UserNotificationStatus.Queued)
+      UserNotificationStatus.from("Delivered") shouldBe Some(UserNotificationStatus.Delivered)
+      UserNotificationStatus.from("Read") shouldBe None
+      lifecycle.states shouldBe Vector("Queued", "Sending", "Sent", "Delivered", "Failed", "Canceled")
+      lifecycle.events shouldBe Vector("beginDelivery", "cancel", "acceptDelivery", "confirmDelivery", "failDelivery", "retry")
+      transitionevents should contain theSameElementsAs Vector(
+        "beginDelivery",
+        "cancel",
+        "acceptDelivery",
+        "confirmDelivery",
+        "failDelivery",
+        "cancel",
+        "confirmDelivery",
+        "failDelivery",
+        "retry",
+        "cancel"
+      )
+
+      And("delivery-attempt status is an independent closed result vocabulary")
+      UserNotificationDeliveryResultStatus.from("Pending") shouldBe Some(UserNotificationDeliveryResultStatus.Pending)
+      UserNotificationDeliveryResultStatus.from("Succeeded") shouldBe Some(UserNotificationDeliveryResultStatus.Succeeded)
+      UserNotificationDeliveryResultStatus.from("Queued") shouldBe None
+      cmldeliverystatus.datatype shouldBe "UserNotificationDeliveryResultStatus"
+      deliverystatus.datatype.name shouldBe "usernotificationdeliveryresultstatus"
+    }
+
+    }
+
+    "execute notification component workflows" which {
 
     "create the primary user notification component" in {
       Given("a UserNotification bundle factory and subsystem")
@@ -91,6 +141,24 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         result.isSuccess shouldBe true
       }
       result.toOption.flatMap(_.notificationId) should not be empty
+    }
+
+    "enforce notification lifecycle transitions at the entity update boundary" in {
+      Given("a queued notification managed by the generated lifecycle state machine")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      val id = _create_notification(component, "lifecycle-user", "Lifecycle")
+
+      When("the notification advances through a declared transition and then attempts an undeclared transition")
+      val accepted = _entity_operation(component, "updateNotification", "id" -> id, "status" -> "Sending")
+      val acceptedrecord = _record(_operation(component, "getNotification", "id" -> id))
+      val rejectedid = _create_notification(component, "lifecycle-user", "Rejected lifecycle")
+      val rejected = _entity_operation(component, "updateNotification", "id" -> rejectedid, "status" -> "Delivered")
+
+      Then("the declared transition succeeds, the invalid transition fails, and persisted state remains valid")
+      accepted shouldBe a[Consequence.Success[_]]
+      _status_name(acceptedrecord) shouldBe Some("Sending")
+      rejected shouldBe a[Consequence.Failure[_]]
     }
 
     "store relative and absolute action references as generated URI values" in {
@@ -703,6 +771,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       allrecord.getString("all_filter_class") shouldBe empty
     }
 
+    }
+
+    "publish notification web surfaces" which {
+
     "publish a standalone notifications web app contract" in {
       Given("the packaged UserNotification web descriptor and templates")
       val webdescriptor = scala.io.Source.fromFile("src/main/car/web/web.yaml", "UTF-8").mkString
@@ -828,6 +900,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       queries.head.request.properties.map(_.name) should not contain "x-textus-session"
     }
 
+    }
+
   }
 
   private def _component(): UserNotificationPrimaryComponent = {
@@ -908,6 +982,28 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     val action = component.logic.makeOperationRequest(request).TAKE
     component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
   }
+
+  private def _entity_operation(
+    component: UserNotificationPrimaryComponent,
+    operation: String,
+    properties: (String, String)*
+  )(using ctx: ExecutionContext) = {
+    val request = Request.of(
+      component = UserNotificationComponent.name,
+      service = "entity",
+      operation = operation,
+      properties = properties.map { case (k, v) => Property(k, v, None) }.toList
+    )
+    val action = component.logic.makeOperationRequest(request).TAKE
+    component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
+  }
+
+  private def _status_name(record: Record): Option[String] =
+    record.getAny("status").flatMap {
+      case status: Record => status.getString("value")
+      case status: String => Some(status.stripPrefix("value="))
+      case _ => None
+    }
 
   private def _preference_operation(
     component: UserNotificationPrimaryComponent,

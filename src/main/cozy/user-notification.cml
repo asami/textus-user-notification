@@ -381,14 +381,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationStatus
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationDedupeKey
 
 ### ATTRIBUTE
@@ -471,6 +463,29 @@ package = org.simplemodeling.textus.usernotification.value
 | high   | High   |
 | urgent | Urgent |
 
+## UserNotificationStatus
+
+package = org.simplemodeling.textus.usernotification.value
+
+| name      | label     |
+| ---       | ---       |
+| Queued    | Queued    |
+| Sending   | Sending   |
+| Sent      | Sent      |
+| Delivered | Delivered |
+| Failed    | Failed    |
+| Canceled  | Canceled  |
+
+## UserNotificationDeliveryResultStatus
+
+package = org.simplemodeling.textus.usernotification.value
+
+| name      | label     |
+| ---       | ---       |
+| Pending   | Pending   |
+| Succeeded | Succeeded |
+| Failed    | Failed    |
+
 # ENTITY
 
 ## Notification
@@ -484,6 +499,77 @@ extends = ["SimpleEntity"]
 A notification addressed to a direct user, multicast audience, or broadcast
 audience. Multicast and broadcast notifications are stored once; per-user read
 state is stored in NotificationUserState.
+
+### STATEMACHINE
+
+#### notificationLifecycle
+
+Notification delivery lifecycle. Recipient read and dismissal state remains
+owned by `NotificationUserState` and is not part of this machine.
+
+##### STATE
+
+###### Queued
+
+####### TRANSITION
+
+- on :: beginDelivery
+- to :: Sending
+
+####### TRANSITION
+
+- on :: cancel
+- to :: Canceled
+
+###### Sending
+
+####### TRANSITION
+
+- on :: acceptDelivery
+- to :: Sent
+
+####### TRANSITION
+
+- on :: confirmDelivery
+- to :: Delivered
+
+####### TRANSITION
+
+- on :: failDelivery
+- to :: Failed
+
+####### TRANSITION
+
+- on :: cancel
+- to :: Canceled
+
+###### Sent
+
+####### TRANSITION
+
+- on :: confirmDelivery
+- to :: Delivered
+
+####### TRANSITION
+
+- on :: failDelivery
+- to :: Failed
+
+###### Delivered
+
+###### Failed
+
+####### TRANSITION
+
+- on :: retry
+- to :: Queued
+
+####### TRANSITION
+
+- on :: cancel
+- to :: Canceled
+
+###### Canceled
 
 ### ATTRIBUTE
 
@@ -550,7 +636,7 @@ One attempt to deliver a notification through an external or in-app channel.
 | notificationId | entityid | 1            |
 | channel        | UserNotificationChannel | 1            |
 | provider       | UserNotificationDeliveryProvider | ?            |
-| status         | UserNotificationStatus | 1            |
+| status         | UserNotificationDeliveryResultStatus | 1            |
 | attemptNo      | int      | 1            |
 | requestedAt    | instant  | ?            |
 | completedAt    | instant  | ?            |
@@ -627,7 +713,7 @@ Command payload for recording one notification delivery attempt.
 | notificationId    | entityid | 1            |
 | channel           | UserNotificationChannel | 1            |
 | provider          | UserNotificationDeliveryProvider | ?            |
-| status            | UserNotificationStatus | 1            |
+| status            | UserNotificationDeliveryResultStatus | 1            |
 | attemptNo         | int      | 1            |
 | requestedAt       | instant  | ?            |
 | completedAt       | instant  | ?            |
@@ -802,7 +888,7 @@ Query payload for finding delivery attempts for a notification.
 |----------------+----------+--------------|
 | notificationId | entityid | ?            |
 | channel        | UserNotificationChannel | ?            |
-| status         | UserNotificationStatus | ?            |
+| status         | UserNotificationDeliveryResultStatus | ?            |
 | offset         | int      | ?            |
 | limit          | int      | ?            |
 
