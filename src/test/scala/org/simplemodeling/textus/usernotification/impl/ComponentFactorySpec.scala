@@ -90,6 +90,33 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       result.toOption.flatMap(_.notificationId) should not be empty
     }
 
+    "store relative and absolute action references as generated URI values" in {
+      Given("a UserNotification component and URI-shaped action references")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      val relative = "/web/blog/jobs/job-1"
+      val absolute = "https://example.com/jobs/job-1"
+
+      When("a relative application route is created through the notification provider")
+      val result = component.userNotificationProviders.head.notify(UserNotificationRequest(
+        recipientUserId = "uri-user",
+        notificationType = "cncf.job",
+        channel = "in_app",
+        title = "URI notification",
+        body = "This notification has an application-relative action reference.",
+        actionUrl = Some(relative)
+      ))
+      val id = result.toOption.flatMap(_.notificationId).getOrElse(fail(s"notification create failed: $result"))
+      val stored = _record(_operation(component, "getNotification", "id" -> id))
+      val absoluteinput = _create_notification_input("direct", "in_app", "normal", Some(absolute))
+      val malformedinput = _create_notification_input("direct", "in_app", "normal", Some("not a URI"))
+
+      Then("the generated URI boundary preserves both forms and rejects invalid syntax")
+      stored.getString("actionUrl").orElse(stored.getString("action_url")) shouldBe Some(relative)
+      absoluteinput.toOption.flatMap(_.actionUrl).map(_.toString) shouldBe Some(absolute)
+      malformedinput.isFaillure shouldBe true
+    }
+
     "use the execution clock for persisted notification lifecycle timestamps" in {
       Given("an assembled component and an execution context with a fixed clock")
       val component = _component()
@@ -840,9 +867,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
   private def _create_notification_input(
     audiencekind: String,
     channel: String,
-    priority: String
+    priority: String,
+    actionurl: Option[String] = None
   ) =
-    CreateNotification.createC(Record.dataAuto(
+    CreateNotification.createC(Record.dataAuto((Vector(
       "audienceKind" -> audiencekind,
       "notificationType" -> "cncf.job",
       "channel" -> channel,
@@ -850,7 +878,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       "body" -> "Generated input boundary body",
       "priority" -> priority,
       "status" -> "Queued"
-    ))
+    ) ++ actionurl.map("actionUrl" -> _))*))
 
   private def _create_audience_notification(
     component: UserNotificationPrimaryComponent,

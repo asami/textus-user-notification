@@ -48,9 +48,10 @@ deployment. For retried business events, provide a stable `dedupeKey` so the
 producer can avoid duplicate user-visible messages.
 
 Use an action URL only for an application route the recipient is authorized to
-open. Do not place credentials, tokens, or sensitive query parameters in the
-URL. Keep optional metadata bounded and avoid duplicating the source aggregate
-or task record.
+open. It accepts an application-relative URI such as `/web/tasks/123` or an
+absolute URI. Do not place credentials, tokens, or sensitive query parameters
+in the URI. Keep optional metadata bounded and avoid duplicating the source
+aggregate or task record.
 
 ## Read the Inbox
 

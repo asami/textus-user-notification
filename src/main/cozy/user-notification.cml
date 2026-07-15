@@ -405,20 +405,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationActionReference
-
-### DESCRIPTION
-
-An application action target. It accepts either an application-relative Web
-route or an absolute URL, so it is intentionally distinct from the predefined
-absolute `url` datatype.
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationMetadataJson
 
 ### ATTRIBUTE
@@ -523,7 +509,7 @@ state is stored in NotificationUserState.
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
-| actionUrl       | UserNotificationActionReference | ?            |
+| actionUrl       | uri      | ?            |
 | metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant  | ?            |
 | scheduledAt     | instant  | ?            |
@@ -629,7 +615,7 @@ Command payload for creating a user notification.
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
-| actionUrl       | UserNotificationActionReference | ?            |
+| actionUrl       | uri      | ?            |
 | metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant | ?            |
 | scheduledAt     | instant | ?            |

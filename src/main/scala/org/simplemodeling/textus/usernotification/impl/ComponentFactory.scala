@@ -595,7 +595,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         "body" -> notification.body.value,
         "priority" -> notification.priority.map(_.value).getOrElse(""),
         "status" -> notification.status.value,
-        "action_url" -> notification.actionUrl.map(_.value).getOrElse(""),
+        "action_url" -> notification.actionUrl.map(_.toString).getOrElse(""),
         "audience_kind" -> _audience_kind(notification),
         "read_at" -> readat.map(_.toString).getOrElse(""),
         "dismissed_at" -> dismissedat.map(_.toString).getOrElse(""),

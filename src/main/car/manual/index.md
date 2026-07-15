@@ -24,6 +24,10 @@ directly.
 type, channel, priority, lifecycle status, action URL, and source metadata.
 Multicast and broadcast messages remain single shared records.
 
+The action URL uses the CML `uri` contract because it may be either an
+application-relative route such as `/web/notifications` or an absolute URI.
+Malformed URI syntax is rejected at the generated input boundary.
+
 `NotificationUserState` stores one recipient's read and dismissed timestamps.
 This keeps per-user state separate from the shared notification and prevents a
 single recipient action from mutating another recipient's inbox state.
