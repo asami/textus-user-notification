@@ -47,6 +47,12 @@ fields. Select a canonical notification type and channel configured by the
 deployment. For retried business events, provide a stable `dedupeKey` so the
 producer can avoid duplicate user-visible messages.
 
+`title` and `body` are locale-aware values. A plain string is the single-locale
+form. A structured value may carry multiple locale entries, and each body entry
+must contain 1 through 8192 characters. Recipient-facing operations select the
+effective body using the CNCF execution locale without deleting the other
+stored locale entries.
+
 Use an action URL only for an application route the recipient is authorized to
 open. It accepts an application-relative URI such as `/web/tasks/123` or an
 absolute URI. Do not place credentials, tokens, or sensitive query parameters

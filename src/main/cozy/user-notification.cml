@@ -381,14 +381,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationBody
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationStatus
 
 ### ATTRIBUTE
@@ -505,7 +497,7 @@ state is stored in NotificationUserState.
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
 | title           | title    | 1            |
-| body            | UserNotificationBody | 1            |
+| body            | text     | 1            |
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
@@ -611,7 +603,7 @@ Command payload for creating a user notification.
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
 | title           | title    | 1            |
-| body            | UserNotificationBody | 1            |
+| body            | text     | 1            |
 | priority        | UserNotificationPriority | ?            |
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |

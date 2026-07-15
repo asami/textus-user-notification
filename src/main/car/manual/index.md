@@ -108,6 +108,11 @@ Deployments must apply appropriate transport security, log redaction, retention,
 and deletion policy. Credentials and authentication tokens do not belong in a
 notification body, action URL, deduplication key, or metadata field.
 
+The notification body uses canonical locale-aware CML `text`. Plain input and
+structured multi-locale input share one `I18nText` contract, with 1 through
+8192 characters allowed independently in each locale entry. Display projection
+uses the execution locale and does not collapse the stored locale set.
+
 ## Idempotency and Delivery
 
 Use `dedupeKey` when a producer can retry the same business event. The key must

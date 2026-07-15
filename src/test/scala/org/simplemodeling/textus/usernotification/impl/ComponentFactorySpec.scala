@@ -1,7 +1,9 @@
 package org.simplemodeling.textus.usernotification.impl
 
 import java.time.{Clock, Instant, ZoneOffset}
+import java.util.Locale
 
+import cats.data.NonEmptyVector
 import scala.concurrent.{Await, Future}
 import scala.concurrent.duration.*
 
@@ -16,6 +18,7 @@ import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
 import org.goldenport.configuration.{Configuration, ConfigurationTrace, ResolvedConfiguration}
+import org.goldenport.datatype.{I18nString, I18nText}
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -115,6 +118,52 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       stored.getString("actionUrl").orElse(stored.getString("action_url")) shouldBe Some(relative)
       absoluteinput.toOption.flatMap(_.actionUrl).map(_.toString) shouldBe Some(absolute)
       malformedinput.isFaillure shouldBe true
+    }
+
+    "preserve locale-aware notification body text through the generated and datastore boundaries" in {
+      Given("a notification body with Japanese and English locale entries")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      val body = I18nText(I18nString(NonEmptyVector(
+        Locale.JAPANESE -> "通知本文",
+        Vector(Locale.ENGLISH -> "Notification body")
+      )))
+
+      When("the generated value crosses its datastore boundary and the create operation stores the notification")
+      val generated = _create_notification_input("direct", "in_app", "normal", body = body).TAKE
+      val reloaded = CreateNotification.createC(generated.toDataStore()).TAKE
+      val result = _operation_any(
+        component,
+        "createNotification",
+        "recipientUserId" -> "localized-body-user",
+        "notificationType" -> "cncf.job",
+        "channel" -> "in_app",
+        "title" -> "Localized body",
+        "body" -> body,
+        "status" -> "Queued"
+      )
+      val id = result.TAKE match {
+        case OperationResponse.Scalar(value) => value.toString
+        case OperationResponse.RecordResponse(record) =>
+          record.getString("id").getOrElse(fail(s"missing notification id: $record"))
+        case other => fail(s"expected notification create response but got $other")
+      }
+      val stored = _record(_operation(component, "getNotification", "id" -> id))
+
+      Then("all locale entries remain in the canonical generated value")
+      reloaded.body.toI18nString.entries.toVector shouldBe Vector(
+        Locale.JAPANESE -> "通知本文",
+        Locale.ENGLISH -> "Notification body"
+      )
+
+      And("the user-facing record selects text using the execution locale")
+      stored.getString("body") shouldBe Some("Notification body")
+
+      And("the generated boundary rejects empty and overlong locale entries")
+      val empty = I18nText(I18nString(NonEmptyVector.one(Locale.ENGLISH -> "")))
+      val overlong = I18nText(I18nString(NonEmptyVector.one(Locale.ENGLISH -> ("x" * 8193))))
+      _create_notification_input("direct", "in_app", "normal", body = empty).isFaillure shouldBe true
+      _create_notification_input("direct", "in_app", "normal", body = overlong).isFaillure shouldBe true
     }
 
     "use the execution clock for persisted notification lifecycle timestamps" in {
@@ -829,6 +878,21 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
   }
 
+  private def _operation_any(
+    component: UserNotificationPrimaryComponent,
+    operation: String,
+    properties: (String, Any)*
+  )(using ctx: ExecutionContext) = {
+    val request = Request.of(
+      component = UserNotificationComponent.name,
+      service = "Notification",
+      operation = operation,
+      properties = properties.map { case (k, v) => Property(k, v, None) }.toList
+    )
+    val action = component.logic.makeOperationRequest(request).TAKE
+    component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
+  }
+
   private def _preference_operation(
     component: UserNotificationPrimaryComponent,
     operation: String,
@@ -868,14 +932,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     audiencekind: String,
     channel: String,
     priority: String,
-    actionurl: Option[String] = None
+    actionurl: Option[String] = None,
+    body: I18nText = I18nText("Generated input boundary body")
   ) =
     CreateNotification.createC(Record.dataAuto((Vector(
       "audienceKind" -> audiencekind,
       "notificationType" -> "cncf.job",
       "channel" -> channel,
       "title" -> "Generated input boundary",
-      "body" -> "Generated input boundary body",
+      "body" -> body,
       "priority" -> priority,
       "status" -> "Queued"
     ) ++ actionurl.map("actionUrl" -> _))*))
