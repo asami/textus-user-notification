@@ -95,8 +95,12 @@ external delivery does not require deleting the in-app notification.
 Use `createNotificationPreference` to set a user's enabled state for one
 notification type and channel. Submitting the same user, type, and channel again
 updates the existing preference instead of creating a duplicate. Optional
-quiet-hours values are interpreted in the preference time zone; locale and
-time-zone values should follow the deployment's canonical format.
+quiet-hours endpoints use ISO local-time text such as `22:00` and are interpreted
+in the preference time zone. A start before the end defines a same-day interval;
+a start after the end crosses midnight. Equal endpoints, or an incomplete pair,
+currently mean that no quiet interval is applied. Locale and time-zone values
+use the formats published by generated Help and OpenAPI and remain subject to
+the deployment's allowed-value policy.
 
 Before sending an external notification, search the relevant preferences and
 apply the explicit notification policy. Required notices and in-app retention

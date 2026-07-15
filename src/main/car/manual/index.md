@@ -34,6 +34,11 @@ identifier, and structured error details.
 
 `NotificationPreference` records whether a user enables a notification type on
 a channel and carries optional quiet-hours, locale, and time-zone settings.
+Quiet-hour endpoints use the CML `localtime` contract and ISO local-time text.
+When both endpoints are present, an earlier start defines a same-day interval,
+a later start defines an interval crossing midnight, and equal endpoints disable
+the quiet interval. The preference time zone supplies the local clock. A missing
+endpoint currently means that no quiet interval is applied.
 
 Audience kind, channel, and priority use closed CML powertypes. Their canonical
 values are published by generated Help and OpenAPI; clients must not invent

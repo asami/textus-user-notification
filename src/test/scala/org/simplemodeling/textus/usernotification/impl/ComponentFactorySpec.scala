@@ -20,7 +20,7 @@ import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
-import org.simplemodeling.textus.usernotification.value.{CreateNotification, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationPriority}
+import org.simplemodeling.textus.usernotification.value.{CreateNotification, CreateNotificationPreference, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationPriority}
 
 final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
   "org.simplemodeling.textus.usernotification.impl.ComponentFactory" should {
@@ -155,6 +155,106 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       preferences.head.getBoolean("enabled") shouldBe Some(false)
       suppressed.toOption.map(_.accepted) shouldBe Some(false)
       suppressed.toOption.flatMap(_.attributes.get("disposition")) shouldBe Some("terminal")
+    }
+
+    "parse quiet hours as local times and defer delivery across midnight" in {
+      Given("an enabled preference whose quiet interval crosses midnight")
+      val component = _component()
+      val now = Instant.parse("2026-07-28T23:30:00Z")
+      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
+        withScope(component.logic.executionContext().cncfCore.scope)
+      given ExecutionContext = _with_subject(fixedcontext, "quiet-hours-user")
+      val configured = _preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> "quiet-hours-user",
+        "notificationType" -> "cncf.job",
+        "channel" -> "in_app",
+        "enabled" -> "true",
+        "quietHoursStart" -> "22:00",
+        "quietHoursEnd" -> "07:00",
+        "timeZone" -> "UTC"
+      )
+
+      When("the provider receives a notification during the quiet interval")
+      val result = component.userNotificationProviders.head.notify(UserNotificationRequest(
+        recipientUserId = "quiet-hours-user",
+        notificationType = "cncf.job",
+        channel = "in_app",
+        title = "Deferred notification",
+        body = "This notification is deferred until quiet hours end."
+      ))
+
+      Then("the typed preference is stored and delivery is deferred until its local end time")
+      configured.isSuccess shouldBe true
+      result.toOption.map(_.accepted) shouldBe Some(false)
+      result.toOption.flatMap(_.attributes.get("disposition")) shouldBe Some("retryable")
+      result.toOption.flatMap(_.attributes.get("retryAt")) shouldBe Some("2026-07-29T07:00Z")
+
+      And("generated input construction rejects a malformed local time")
+      CreateNotificationPreference.createC(Record.dataAuto(
+        "userAccountId" -> "quiet-hours-user",
+        "notificationType" -> "cncf.job",
+        "channel" -> "in_app",
+        "enabled" -> true,
+        "quietHoursStart" -> "25:00"
+      )).isFaillure shouldBe true
+    }
+
+    "apply same-day quiet hours and treat equal endpoints as no quiet interval" in {
+      Given("two enabled preferences using the remaining canonical interval shapes")
+      val component = _component()
+      val now = Instant.parse("2026-07-28T12:30:00Z")
+      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
+        withScope(component.logic.executionContext().cncfCore.scope)
+      given ExecutionContext = _with_subject(fixedcontext, "quiet-hours-shapes-user")
+      val sameday = _preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> "quiet-hours-shapes-user",
+        "notificationType" -> "cncf.same-day",
+        "channel" -> "in_app",
+        "enabled" -> "true",
+        "quietHoursStart" -> "09:00",
+        "quietHoursEnd" -> "17:00",
+        "timeZone" -> "UTC"
+      )
+      val equal = _preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> "quiet-hours-shapes-user",
+        "notificationType" -> "cncf.equal-endpoints",
+        "channel" -> "in_app",
+        "enabled" -> "true",
+        "quietHoursStart" -> "09:00",
+        "quietHoursEnd" -> "09:00",
+        "timeZone" -> "UTC"
+      )
+
+      When("the provider evaluates both preferences at the same local time")
+      val deferred = component.userNotificationProviders.head.notify(UserNotificationRequest(
+        recipientUserId = "quiet-hours-shapes-user",
+        notificationType = "cncf.same-day",
+        channel = "in_app",
+        title = "Same-day quiet interval",
+        body = "This notification is deferred until the same-day interval ends."
+      ))
+      val accepted = component.userNotificationProviders.head.notify(UserNotificationRequest(
+        recipientUserId = "quiet-hours-shapes-user",
+        notificationType = "cncf.equal-endpoints",
+        channel = "in_app",
+        title = "Equal quiet endpoints",
+        body = "This notification is accepted because equal endpoints disable the interval."
+      ))
+
+      Then("the same-day interval defers while equal endpoints do not")
+      sameday.isSuccess shouldBe true
+      equal.isSuccess shouldBe true
+      deferred.toOption.map(_.accepted) shouldBe Some(false)
+      deferred.toOption.flatMap(_.attributes.get("disposition")) shouldBe Some("retryable")
+      deferred.toOption.flatMap(_.attributes.get("retryAt")) shouldBe Some("2026-07-28T17:00Z")
+      accepted.toOption.map(_.accepted) shouldBe Some(true)
+      accepted.toOption.flatMap(_.attributes.get("retryAt")) shouldBe None
     }
 
     "upsert one preference per subject, notification type, and channel" in {

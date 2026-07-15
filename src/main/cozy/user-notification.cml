@@ -459,14 +459,6 @@ absolute `url` datatype.
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationQuietHours
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 # POWERTYPE
 
 ## UserNotificationAudienceKind
@@ -607,8 +599,8 @@ Per-user opt-in or opt-out setting for a notification type and channel.
 | notificationType | UserNotificationType | 1            |
 | channel          | UserNotificationChannel | 1            |
 | enabled          | boolean  | 1            |
-| quietHoursStart  | UserNotificationQuietHours | ?            |
-| quietHoursEnd    | UserNotificationQuietHours | ?            |
+| quietHoursStart  | localtime | ?            |
+| quietHoursEnd    | localtime | ?            |
 | locale           | locale   | ?            |
 | timeZone         | timezone | ?            |
 
@@ -681,8 +673,8 @@ Command payload for creating a per-user notification preference.
 | notificationType | UserNotificationType | 1            |
 | channel          | UserNotificationChannel | 1            |
 | enabled          | boolean | 1            |
-| quietHoursStart  | UserNotificationQuietHours | ?            |
-| quietHoursEnd    | UserNotificationQuietHours | ?            |
+| quietHoursStart  | localtime | ?            |
+| quietHoursEnd    | localtime | ?            |
 | locale           | locale   | ?            |
 | timeZone         | timezone | ?            |
 
