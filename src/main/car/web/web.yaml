@@ -1,4 +1,7 @@
 defaultView: summary
+assets:
+  js:
+    - /web/textus-user-notification/notifications/assets/notification-i18n.js
 apps:
   - name: notifications
     kind: static-form
@@ -9,7 +12,7 @@ apps:
     composition: article
 
 pages:
-  index:
+  notifications.index:
     layout: notifications
     mode: article
 

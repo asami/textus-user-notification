@@ -3,6 +3,13 @@ project:
   title: Textus User Notification Component
   path: components/textus/user-notification
   kind: car
+  organization: org.textus
+  scalaPackage: org.simplemodeling.textus.usernotification
+  component:
+    name: textus-user-notification
+    className: UserNotification
+    displayName: Textus User Notification
+    version: 0.6.0-SNAPSHOT
   summary: User notification inbox and delivery component for Textus applications.
   summary_i18n:
     ja: Textus アプリケーション向けの利用者通知・配信コンポーネントです。
@@ -26,6 +33,8 @@ packaging:
         excluded: []
         tested:
           - "0.4.11"
+          - "0.4.12"
+          - "0.5.1-SNAPSHOT"
 
 warehouse:
   repository_artifacts:

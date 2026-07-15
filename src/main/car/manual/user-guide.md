@@ -1,0 +1,148 @@
+# Textus User Notification User Guide
+
+## Purpose
+
+Textus User Notification provides an inbox and delivery-tracking component for
+standalone and multi-user Textus applications. Producers create notifications;
+recipients read or dismiss their own messages; delivery workers record attempts;
+and preference clients manage channel choices.
+
+## Deploy the Component
+
+1. Include the `textus-user-notification` CAR in the subsystem assembly.
+2. Bind its application datastore to persistent storage.
+3. Configure an in-app provider and any external email, SMS, or push providers.
+4. Connect the assembly's notification SPI or call the public component
+   operations from an authorized producer.
+5. Verify generated CNCF help or OpenAPI before integrating a transport client.
+
+Standalone mode can use a stable local subject for its inbox. Multi-user mode
+must provide the authenticated account subject through CNCF
+`ExecutionContext`.
+
+## First Successful Flow
+
+Verify the in-app path before enabling an external delivery provider:
+
+1. Start the assembly with a persistent application datastore and an
+   authenticated test subject.
+2. Call `Notification.createNotification` with a direct audience,
+   `recipientUserId`, `notificationType`, `channel`, `title`, `body`, and
+   `status` as declared by the generated schema.
+3. Call `Notification.searchMyNotifications` under the recipient's execution
+   context and confirm that the new notification is visible.
+4. Call `Notification.markNotificationRead` with the notification `id` and
+   verify that the current recipient's state changes.
+5. Call `Notification.getNotificationSummary` and confirm the unread count is
+   updated.
+
+Discover the exact transport contract with
+`cncf command meta.help textus-user-notification --format yaml` and
+`/openapi.json`. This guide is served at `/man/textus-user-notification`.
+
+## Create a Notification
+
+Call `Notification.createNotification` with the declared message and audience
+fields. Select a canonical notification type and channel configured by the
+deployment. For retried business events, provide a stable `dedupeKey` so the
+producer can avoid duplicate user-visible messages.
+
+Use an action URL only for an application route the recipient is authorized to
+open. Do not place credentials, tokens, or sensitive query parameters in the
+URL. Keep optional metadata bounded and avoid duplicating the source aggregate
+or task record.
+
+## Read the Inbox
+
+Recipient clients should use:
+
+- `searchMyNotifications` to render the current user's inbox;
+- `getMyNotification` to open one visible notification;
+- `markNotificationRead` when the user views it;
+- `dismissNotification` when the user removes it from the active inbox;
+- `markAllMyNotificationsRead` for the corresponding bulk action.
+
+These operations use the authenticated principal. Do not build an ordinary
+user inbox from administrative `searchNotifications` results.
+
+The component-owned inbox is available at `/web/notifications`. It uses the
+recipient-scoped operations above and provides unread/all views, notification
+detail, mark-all-read, dismiss, action links, and a link to the notification
+preference operation. Consuming applications should link to this page and use
+the CNCF notification page-context badge instead of duplicating inbox records
+or unread counts in application JavaScript.
+
+In standalone mode the page-context query uses the authenticated stable local
+subject even when there is no browser session cookie. In multi-user mode it
+uses the authenticated account session.
+
+## Deliver Through External Channels
+
+The component records delivery state but the configured provider performs the
+external send. For each attempt:
+
+1. load the notification and evaluate the recipient preference;
+2. submit through the selected provider;
+3. call `createDeliveryAttempt` with the attempt number and result;
+4. retain the provider message identifier on success;
+5. retain bounded error code and message details on failure.
+
+Retries must follow deployment policy and provider rate limits. A failed
+external delivery does not require deleting the in-app notification.
+
+## Manage Preferences
+
+Use `createNotificationPreference` to set a user's enabled state for one
+notification type and channel. Submitting the same user, type, and channel again
+updates the existing preference instead of creating a duplicate. Optional
+quiet-hours values are interpreted in the preference time zone; locale and
+time-zone values should follow the deployment's canonical format.
+
+Before sending an external notification, search the relevant preferences and
+apply the explicit notification policy. Required notices and in-app retention
+rules must be documented by the consuming application rather than silently
+overriding user choices.
+
+## Administrative Use
+
+Authorized operators may use `getNotification`, `searchNotifications`,
+`getNotificationSummary`, and `searchDeliveryAttempts` for diagnosis and
+operations. Restrict these surfaces because messages, audiences, provider
+errors, and metadata can contain personal or internal information.
+
+## Operational Checks
+
+Before production use, verify:
+
+- inbox and delivery records survive a runtime restart;
+- one recipient cannot read or mutate another recipient's state;
+- ordinary users cannot invoke administrative searches;
+- retries do not create duplicate user-visible messages;
+- preference and quiet-hours policy is applied before external delivery;
+- logs redact message content and personal/provider identifiers as required;
+- retention and deletion procedures cover shared notifications and per-user
+  state consistently.
+
+Exact fields and automatic REST paths are versioned with the CAR. Use CNCF
+runtime help and OpenAPI projections instead of hard-coding undocumented
+transport details.
+
+## Troubleshooting
+
+- **A notification is created but absent from the inbox:** verify the audience
+  kind, recipient subject identifier, lifecycle status, and authenticated
+  subject used by `searchMyNotifications`.
+- **One user's read state affects another user:** confirm that clients call the
+  recipient-scoped operations and do not mutate generated notification entities
+  directly.
+- **External delivery does not occur:** this CAR records delivery state; verify
+  that a delivery worker/provider is assembled and that it records attempts
+  through `createDeliveryAttempt`.
+- **Retries create duplicates:** use a stable `dedupeKey` for one business
+  event and verify producer/provider idempotency policy.
+- **Quiet hours appear incorrect:** check the preference time zone, canonical
+  quiet-hours format, and the policy applied by the delivery worker.
+- **Notifications disappear after restart:** replace in-memory storage with a
+  durable application datastore binding.
+- **Administrative searches are denied:** verify operator authority instead of
+  weakening the recipient-scoped security boundary.

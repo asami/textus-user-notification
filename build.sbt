@@ -1,8 +1,8 @@
 import org.goldenport.cozy.CozyPlugin.autoImport._
 import sbt.Keys.*
 
-val scala3Version = "3.3.7"
-val cncfVersion = "0.4.11"
+val scala3Version = "3.3.8"
+val cncfVersion = "0.5.1-SNAPSHOT"
 val simpleModelingModelVersion = "0.1.7"
 val cncfCollaboratorApiVersion = "0.1.0"
 
@@ -14,7 +14,7 @@ lazy val root = project
   .settings(
     organization := "org.textus",
     name := "textus-user-notification",
-    version := "0.1.1",
+    version := "0.6.0-SNAPSHOT",
 
     scalaVersion := scala3Version,
 
@@ -56,6 +56,8 @@ lazy val root = project
       "generation.versions.cncf-collaborator-api" -> cncfCollaboratorApiVersion
     ),
     cozyManifestMetadata ++= Map(
+      "name" -> name.value,
+      "version" -> version.value,
       "component" -> "textus-user-notification",
       "boundedContext" -> "user-notification",
       "domain" -> "notification"

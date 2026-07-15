@@ -1,13 +1,15 @@
 package org.simplemodeling.textus.usernotification.impl
 
-import java.time.Instant
+import java.nio.charset.StandardCharsets
+import java.time.{Instant, LocalTime, OffsetDateTime, ZoneId, ZonedDateTime}
+import java.util.UUID
 
 import cats.syntax.all.*
 import org.goldenport.Consequence
 import org.goldenport.cncf.action.{Action, ActionCall}
 import org.goldenport.cncf.composite.{CompositeQueryResponse, NamedQuery}
 import org.goldenport.cncf.component.{Component, ComponentCreate, ComponentId}
-import org.goldenport.cncf.context.ExecutionContext
+import org.goldenport.cncf.context.{ExecutionContext, SubjectKind}
 import org.goldenport.cncf.directive.Query
 import org.goldenport.cncf.entity.{EntityQuery, EntitySearchScope, EntityVisibilityScope}
 import org.goldenport.cncf.entity.runtime.EntityQueryFieldResolver
@@ -19,14 +21,18 @@ import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
 import org.simplemodeling.model.datatype.EntityId
+import org.simplemodeling.model.statemachine.ActivationStatus
+import org.simplemodeling.model.value.{ResourceAttributes, SecurityAttributes}
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
 import org.simplemodeling.textus.usernotification.entity.{
   Notification as NotificationEntity,
+  NotificationPreference as NotificationPreferenceEntity,
   NotificationUserState as NotificationUserStateEntity
 }
-import org.simplemodeling.textus.usernotification.entity.create.{NotificationUserState as NotificationUserStateCreate}
+import org.simplemodeling.textus.usernotification.entity.create.{NotificationPreference as NotificationPreferenceCreate, NotificationUserState as NotificationUserStateCreate}
 import org.simplemodeling.textus.usernotification.entity.query.{
   Notification as NotificationQuery,
+  NotificationPreference as NotificationPreferenceQuery,
   NotificationUserState as NotificationUserStateQuery
 }
 
@@ -42,7 +48,10 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
   override val Notification: UserNotificationComponent.NotificationServiceFactory =
     NotificationServiceFactoryImpl()
 
-  protected final val sharedServices =
+  override val Preference: UserNotificationComponent.PreferenceServiceFactory =
+    PreferenceServiceFactoryImpl()
+
+  protected final val shared_services =
     Vector(
       UserNotificationComponent.NotificationService,
       UserNotificationComponent.DeliveryService,
@@ -52,11 +61,11 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       UserNotificationComponent.EntityService
     )
 
-  protected final def componentCore(
+  protected final def component_core(
     name: String,
-    componentId: ComponentId
+    componentid: ComponentId
   ): Component.Core =
-    spec_create(name, componentId, sharedServices)
+    spec_create(name, componentid, shared_services)
 
   private final class NotificationServiceFactoryImpl
     extends UserNotificationComponent.NotificationServiceFactory {
@@ -99,6 +108,155 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       MarkAllMyNotificationsReadActionCallImpl(core, action)
   }
 
+  private final class PreferenceServiceFactoryImpl
+    extends UserNotificationComponent.PreferenceServiceFactory {
+    import UserNotificationComponent.PreferenceService.*
+
+    override def createCreateNotificationPreferenceActionCall(
+      core: ActionCall.Core,
+      action: CreateNotificationPreference
+    ): CreateNotificationPreferenceActionCall =
+      CreateNotificationPreferenceActionCallImpl(core, action)
+
+    override def createSearchNotificationPreferencesActionCall(
+      core: ActionCall.Core,
+      action: SearchNotificationPreferences
+    ): SearchNotificationPreferencesActionCall =
+      SearchNotificationPreferencesActionCallImpl(core, action)
+  }
+
+  private final case class CreateNotificationPreferenceActionCallImpl(
+    core: ActionCall.Core,
+    override val action: UserNotificationComponent.PreferenceService.CreateNotificationPreference
+  ) extends UserNotificationComponent.PreferenceService.CreateNotificationPreferenceActionCall {
+    protected def build_Program: ExecUowM[OperationResponse] =
+      for {
+        userid <- exec_from(_preference_user_id(action.record)(using core.executionContext))
+        fields <- exec_pure(EntityQueryFieldResolver(core.component, "NotificationPreference"))
+        query = EntityQuery[NotificationPreferenceEntity](
+          NotificationPreferenceQuery.collectionId,
+          fields.rewrite(Query.fromRecord(Record.dataAuto(
+            "userAccountId" -> userid,
+            "notificationType" -> action.record.getString("notificationType"),
+            "channel" -> action.record.getString("channel")
+          ))),
+          scope = EntitySearchScope.Store,
+          visibilityScope = Some(EntityVisibilityScope.Admin)
+        )
+        result <- entity_search_internal[NotificationPreferenceEntity](query)
+        matches = result.data.filter(preference =>
+          preference.userAccountId == userid &&
+            action.record.getString("notificationType").contains(preference.notificationType) &&
+            action.record.getString("channel").contains(preference.channel)
+        )
+        preferenceid <- matches match {
+          case Vector() =>
+            exec_pure(_preference_entity_id(
+              userid,
+              action.record.getString("notificationType").getOrElse(""),
+              action.record.getString("channel").getOrElse("")
+            ))
+          case Vector(current) =>
+            exec_pure(current.id)
+          case _ =>
+            exec_from(Consequence.stateConflict(
+              s"Multiple notification preferences exist for user '${userid}', type '${action.record.getString("notificationType").getOrElse("")}', and channel '${action.record.getString("channel").getOrElse("")}'."
+            ))
+        }
+        source <- exec_from(NotificationPreferenceCreate.createWithExecutionContextC(
+          action.record.
+            upsertSingle("id", preferenceid).
+            upsertSingle("userAccountId", userid)
+        )(using core.executionContext))
+        create = source
+          .withSecurityAttributes(SecurityAttributes.privateOwnedBy(userid))
+          .withResourceAttributes(ResourceAttributes(activationStatus = ActivationStatus.Active))
+        upserted <- entity_upsert(create)
+      } yield OperationResponse(Record.dataAuto("id" -> upserted.id.print))
+  }
+
+  private def _preference_entity_id(
+    userid: String,
+    notificationtype: String,
+    channel: String
+  ): EntityId = {
+    val collection = NotificationPreferenceQuery.collectionId
+    val identity = Vector(userid, notificationtype, channel).mkString("\u0000")
+    val entropy = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString.replace("-", "")
+    EntityId(
+      collection.major,
+      collection.minor,
+      collection,
+      timestamp = Some(Instant.EPOCH),
+      entropy = Some(entropy)
+    )
+  }
+
+  private final case class SearchNotificationPreferencesActionCallImpl(
+    core: ActionCall.Core,
+    override val action: UserNotificationComponent.PreferenceService.SearchNotificationPreferences
+  ) extends UserNotificationComponent.PreferenceService.SearchNotificationPreferencesActionCall {
+    protected def build_Program: ExecUowM[OperationResponse] =
+      for {
+        userscope <- exec_from(_preference_user_scope(action.record, allowmanagerall = true)(using core.executionContext))
+        fields <- exec_pure(EntityQueryFieldResolver(core.component, "NotificationPreference"))
+        query = EntityQuery[NotificationPreferenceEntity](
+          NotificationPreferenceQuery.collectionId,
+          fields.rewrite(Query.fromRecord(Record.empty)),
+          scope = EntitySearchScope.Store,
+          visibilityScope = Some(EntityVisibilityScope.Admin)
+        )
+        result <- entity_search_internal[NotificationPreferenceEntity](query)
+        filtered = result.data.filter { preference =>
+          userscope.forall(_ == preference.userAccountId) &&
+            action.record.getString("notificationType").forall(_ == preference.notificationType) &&
+            action.record.getString("channel").forall(_ == preference.channel) &&
+            action.record.getBoolean("enabled").forall(_ == preference.enabled)
+        }
+        offset = action.record.getInt("offset").getOrElse(0).max(0)
+        limit = action.record.getInt("limit").getOrElse(100).max(0)
+        page = filtered.drop(offset).take(limit)
+      } yield OperationResponse(Record.dataAuto(
+        "data" -> page.map(_.toRecord()),
+        "total_count" -> filtered.size,
+        "offset" -> offset,
+        "limit" -> limit,
+        "fetched_count" -> page.size
+      ))
+  }
+
+  private def _preference_user_id(
+    record: Record
+  )(using ctx: ExecutionContext): Consequence[String] =
+    _preference_user_scope(record, allowmanagerall = false).flatMap {
+      case Some(userid) => Consequence.success(userid)
+      case None => Consequence.operationInvalid("userAccountId is required for notification preference creation")
+    }
+
+  private def _preference_user_scope(
+    record: Record,
+    allowmanagerall: Boolean
+  )(using ctx: ExecutionContext): Consequence[Option[String]] = {
+    val requested = record.getString("userAccountId").map(_.trim).filter(_.nonEmpty)
+    val security = ctx.security
+    val manager = security.hasAnyCapability(Vector("operator", "system", "internal"))
+    if (manager && (allowmanagerall || requested.nonEmpty))
+      Consequence.success(requested)
+    else if (manager)
+      Consequence.operationInvalid("userAccountId is required for notification preference creation")
+    else if (security.subjectKind == SubjectKind.Anonymous || !security.hasPrivilegeAtLeast("user"))
+      Consequence.securityAuthenticationRequired("Notification preferences require an authenticated subject.")
+    else {
+      val current = security.principal.id.value
+      requested match {
+        case Some(userid) if userid != current =>
+          Consequence.securityPermissionDenied("Notification preferences may only be accessed by their owning subject.")
+        case _ =>
+          Consequence.success(Some(current))
+      }
+    }
+  }
+
   private final case class GetNotificationSummaryActionCallImpl(
     core: ActionCall.Core,
     override val action: UserNotificationComponent.NotificationService.GetNotificationSummary
@@ -128,25 +286,25 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         notifications <- _search_visible_notifications(action.record, subject)
         states <- _states_for_notifications(subject.subjectId, notifications)
       } yield {
-        val unreadOnly = _boolean(action.record, "unreadOnly").getOrElse(true)
-        val includeDismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
+        val unreadonly = _boolean(action.record, "unreadOnly").getOrElse(true)
+        val includedismissed = _boolean(action.record, "includeDismissed").getOrElse(false)
         val offset = action.record.getInt("offset").getOrElse(0).max(0)
         val limit = action.record.getInt("limit").getOrElse(100).max(0)
-        val filteredAll = notifications.filter { n =>
-          (includeDismissed || !_is_dismissed(n, states)) &&
-            (!unreadOnly || _is_unread(n, states))
+        val filteredall = notifications.filter { n =>
+          (includedismissed || !_is_dismissed(n, states)) &&
+            (!unreadonly || _is_unread(n, states))
         }
-        val unreadCount = notifications.count { n =>
+        val unreadcount = notifications.count { n =>
           !_is_dismissed(n, states) && _is_unread(n, states)
         }
-        val filtered = filteredAll.drop(offset).take(limit)
+        val filtered = filteredall.drop(offset).take(limit)
         OperationResponse(Record.dataAuto(
           "data" -> filtered.map(n => _notification_record(n, states.get(n.id.value))),
-          "total_count" -> filteredAll.size,
-          "totalCount" -> filteredAll.size,
-          "unread_count" -> unreadCount,
-          "unreadCount" -> unreadCount,
-          "view_mode" -> (if (unreadOnly) "unread" else "all"),
+          "total_count" -> filteredall.size,
+          "totalCount" -> filteredall.size,
+          "unread_count" -> unreadcount,
+          "unreadCount" -> unreadcount,
+          "view_mode" -> (if (unreadonly) "unread" else "all"),
           "offset" -> offset,
           "limit" -> limit,
           "fetched_count" -> filtered.size,
@@ -305,13 +463,13 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       }
 
     protected final def _states_for_user(
-      userId: String
+      userid: String
     ): ExecUowM[Map[String, NotificationUserStateEntity]] =
       for {
         fields <- exec_pure(EntityQueryFieldResolver(core.component, "NotificationUserState"))
         query = EntityQuery[NotificationUserStateEntity](
           NotificationUserStateQuery.collectionId,
-          fields.rewrite(Query.fromRecord(Record.dataAuto("userAccountId" -> userId))),
+          fields.rewrite(Query.fromRecord(Record.dataAuto("userAccountId" -> userid))),
           scope = EntitySearchScope.Store,
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
@@ -319,13 +477,13 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       } yield result.data.map(s => _canonical_state(s).notificationId.value -> _canonical_state(s)).toMap
 
     protected final def _states_for_notifications(
-      userId: String,
+      userid: String,
       notifications: Vector[NotificationEntity]
     ): ExecUowM[Map[String, NotificationUserStateEntity]] =
       if (notifications.isEmpty)
         exec_pure(Map.empty)
       else
-        _states_for_user(userId)
+        _states_for_user(userid)
 
     protected final def _load_my_notification(
       record: Record
@@ -347,13 +505,13 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
     ): ExecUowM[NotificationUserStateEntity] =
       for {
         states <- _states_for_user(subject.subjectId)
-        now = Instant.now
+        now = current_instant
         state <- _upsert_state(
           notification,
           subject.subjectId,
           states.get(notification.id.value),
-          readAt = Some(now),
-          dismissedAt = None
+          readat = Some(now),
+          dismissedat = None
         )
       } yield state
 
@@ -363,38 +521,38 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
     ): ExecUowM[NotificationUserStateEntity] =
       for {
         states <- _states_for_user(subject.subjectId)
-        now = Instant.now
+        now = current_instant
         state <- _upsert_state(
           notification,
           subject.subjectId,
           states.get(notification.id.value),
-          readAt = Some(now),
-          dismissedAt = Some(now)
+          readat = Some(now),
+          dismissedat = Some(now)
         )
       } yield state
 
     protected final def _upsert_state(
       notification: NotificationEntity,
-      userId: String,
+      userid: String,
       current: Option[NotificationUserStateEntity],
-      readAt: Option[Instant],
-      dismissedAt: Option[Instant]
+      readat: Option[Instant],
+      dismissedat: Option[Instant]
     ): ExecUowM[NotificationUserStateEntity] = {
-      val now = Instant.now
+      val now = current_instant
       current match {
         case Some(state) =>
           val updated = state.copy(
-            readAt = state.readAt.orElse(readAt),
-            dismissedAt = state.dismissedAt.orElse(dismissedAt),
+            readAt = state.readAt.orElse(readat),
+            dismissedAt = state.dismissedAt.orElse(dismissedat),
             updatedAt = Some(now)
           )
           entity_update(updated).map(_ => updated)
         case None =>
           val record = Record.dataAuto(
             "notificationId" -> notification.id,
-            "userAccountId" -> userId,
-            "readAt" -> readAt,
-            "dismissedAt" -> dismissedAt,
+            "userAccountId" -> userid,
+            "readAt" -> readat,
+            "dismissedAt" -> dismissedat,
             "createdAt" -> now,
             "updatedAt" -> now
           )
@@ -410,9 +568,9 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       notification: NotificationEntity,
       state: Option[NotificationUserStateEntity]
     ): Record = {
-      val readAt = state.flatMap(_.readAt).orElse(_legacy_direct_read_at(notification, state))
-      val dismissedAt = state.flatMap(_.dismissedAt).orElse(_legacy_direct_dismissed_at(notification, state))
-      val unread = readAt.isEmpty
+      val readat = state.flatMap(_.readAt).orElse(_legacy_direct_read_at(notification, state))
+      val dismissedat = state.flatMap(_.dismissedAt).orElse(_legacy_direct_dismissed_at(notification, state))
+      val unread = readat.isEmpty
       val base = Record(notification.toRecord().fields.filterNot { field =>
         field.key == "read_at" || field.key == "dismissed_at"
       })
@@ -422,13 +580,13 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       base ++ recipient ++ Record.dataAuto(
         "notification_type" -> notification.notificationType,
         "audience_kind" -> _audience_kind(notification),
-        "read_at" -> readAt.map(_.toString).getOrElse(""),
-        "dismissed_at" -> dismissedAt.map(_.toString).getOrElse(""),
+        "read_at" -> readat.map(_.toString).getOrElse(""),
+        "dismissed_at" -> dismissedat.map(_.toString).getOrElse(""),
         "read_state" -> (if (unread) "unread" else "read"),
         "unread" -> unread,
         "unread_marker" -> (if (unread) "Unread" else ""),
-        "read_state_read_at" -> readAt.map(_.toString).getOrElse(""),
-        "dismissed_state_dismissed_at" -> dismissedAt.map(_.toString).getOrElse("")
+        "read_state_read_at" -> readat.map(_.toString).getOrElse(""),
+        "dismissed_state_dismissed_at" -> dismissedat.map(_.toString).getOrElse("")
       )
     }
 
@@ -562,7 +720,7 @@ final class UserNotificationPrimaryComponent extends UserNotificationComponent {
 final case class TextusUserNotificationPageContextProvider(
   component: UserNotificationPrimaryComponent
 ) extends WebPageContextProvider {
-  private val SummaryQueryName = "notification.getNotificationSummary"
+  private val SUMMARY_QUERY_NAME = "notification.getNotificationSummary"
 
   override def providedKeys: Vector[String] =
     Vector(
@@ -573,27 +731,27 @@ final case class TextusUserNotificationPageContextProvider(
     )
 
   override def queries(request: WebPageContextRequest): Vector[NamedQuery] =
-    request.sessionId.filter(_.nonEmpty) match {
-      case Some(sessionId) if request.authenticated =>
-        Vector(NamedQuery(
-          SummaryQueryName,
-          Request.of(
-            component = UserNotificationComponent.name,
-            service = "Notification",
-            operation = "getNotificationSummary",
-            properties = List(Property("x-textus-session", sessionId, None))
-          ),
-          required = false
-        ))
-      case _ =>
-        Vector.empty
-    }
+    if (request.authenticated)
+      Vector(NamedQuery(
+        SUMMARY_QUERY_NAME,
+        Request.of(
+          component = UserNotificationComponent.name,
+          service = "Notification",
+          operation = "getNotificationSummary",
+          properties = request.sessionId.filter(_.nonEmpty)
+            .map(sessionid => List(Property("x-textus-session", sessionid, None)))
+            .getOrElse(Nil)
+        ),
+        required = false
+      ))
+    else
+      Vector.empty
 
   override def resolve(
     request: WebPageContextRequest,
     response: CompositeQueryResponse
   )(using ctx: ExecutionContext): Consequence[WebPageContext] =
-    response.optionalRecord(SummaryQueryName) match {
+    response.optionalRecord(SUMMARY_QUERY_NAME) match {
       case Some(record) =>
         val count = record.getInt("unconfirmedCount").orElse(record.getInt("unconfirmed_count")).getOrElse(0)
         Consequence.success(WebPageContext(Map(
@@ -620,11 +778,41 @@ final case class TextusUserNotificationProvider(
   def notify(
     request: UserNotificationRequest
   )(using ctx: ExecutionContext): Consequence[UserNotificationResult] = {
+    _preference(request).flatMap {
+      case Some(preference) if !preference.enabled =>
+        Consequence.success(UserNotificationResult(
+          accepted = false,
+          providerNotificationId = None,
+          attributes = Map(
+            "provider" -> name,
+            "disposition" -> "terminal",
+            "message" -> "disabled by notification preference"
+          )
+        ))
+      case Some(preference) if preference.quietuntil.nonEmpty =>
+        Consequence.success(UserNotificationResult(
+          accepted = false,
+          providerNotificationId = None,
+          attributes = Map(
+            "provider" -> name,
+            "disposition" -> "retryable",
+            "message" -> "deferred by notification quiet hours",
+            "retryAt" -> preference.quietuntil.map(_.toString).getOrElse("")
+          )
+        ))
+      case preference =>
+        _create_notification(_with_preference_metadata(request, preference))
+    }
+  }
+
+  private def _create_notification(
+    request: UserNotificationRequest
+  )(using ctx: ExecutionContext): Consequence[UserNotificationResult] = {
     val operation = Request.of(
       component = UserNotificationComponent.name,
       service = "Notification",
       operation = "createNotification",
-      properties = _properties(request)
+      properties = _properties(request, ctx.clock.instant())
     )
     component.logic.makeOperationRequest(operation).flatMap {
       case action: Action =>
@@ -640,8 +828,63 @@ final case class TextusUserNotificationProvider(
     }
   }
 
-  private def _properties(
+  private def _preference(
     request: UserNotificationRequest
+  )(using ctx: ExecutionContext): Consequence[Option[ResolvedPreference]] = {
+    val operation = Request.of(
+      component = UserNotificationComponent.name,
+      service = "Preference",
+      operation = "searchNotificationPreferences",
+      properties = List(
+        Property("userAccountId", request.recipientUserId, None),
+        Property("notificationType", request.notificationType, None),
+        Property("channel", request.channel, None),
+        Property("limit", "1", None)
+      )
+    )
+    component.logic.makeOperationRequest(operation).flatMap {
+      case action: Action =>
+        component.logic.executeAction(action, ctx).flatMap(_preference_response(_)(using ctx))
+      case _ =>
+        Consequence.operationInvalid(
+          "textus-user-notification.searchNotificationPreferences",
+          "operation did not resolve to Action"
+        )
+    }
+  }
+
+  private def _preference_response(
+    response: OperationResponse
+  )(using ctx: ExecutionContext): Consequence[Option[ResolvedPreference]] =
+    response match {
+      case OperationResponse.RecordResponse(record) =>
+        record.getVector("data").getOrElse(Vector.empty).collectFirst { case value: Record => value } match {
+          case Some(preference) => ResolvedPreference.create(preference, ctx.clock.instant()).map(Some(_))
+          case None => Consequence.success(None)
+        }
+      case other =>
+        Consequence.operationInvalid(
+          "textus-user-notification.searchNotificationPreferences",
+          s"record response expected: $other"
+        )
+    }
+
+  private def _with_preference_metadata(
+    request: UserNotificationRequest,
+    preference: Option[ResolvedPreference]
+  ): UserNotificationRequest = {
+    val values = preference.toVector.flatMap { p =>
+      Vector(
+        p.locale.map("notificationLocale" -> _),
+        p.timezone.map("notificationTimeZone" -> _)
+      ).flatten
+    }.toMap
+    request.copy(metadata = request.metadata ++ values)
+  }
+
+  private def _properties(
+    request: UserNotificationRequest,
+    now: Instant
   ): List[Property] =
     Vector(
       Some("recipientUserId" -> request.recipientUserId),
@@ -655,7 +898,7 @@ final case class TextusUserNotificationProvider(
       request.dedupeKey.map("dedupeKey" -> _),
       request.actionUrl.map("actionUrl" -> _),
       Some("metadataJson" -> _metadata_json(request)),
-      Some("createdAt" -> java.time.Instant.now.toString),
+      Some("createdAt" -> now.toString),
       None
     ).flatten.map { case (k, v) => Property(k, v, None) }.toList
 
@@ -689,6 +932,70 @@ final case class TextusUserNotificationProvider(
     }
 }
 
+private final case class ResolvedPreference(
+  enabled: Boolean,
+  locale: Option[String],
+  timezone: Option[String],
+  quietuntil: Option[OffsetDateTime]
+)
+
+private object ResolvedPreference {
+  def create(
+    record: Record,
+    now: Instant
+  ): Consequence[ResolvedPreference] = {
+    val timezone = _text(record, "timeZone")
+    for {
+      zone <- timezone
+        .map(value => Consequence { ZoneId.of(value) })
+        .getOrElse(Consequence.success(ZoneId.systemDefault()))
+      start <- _optional_time(record, "quietHoursStart")
+      end <- _optional_time(record, "quietHoursEnd")
+    } yield ResolvedPreference(
+      enabled = record.getBoolean("enabled").getOrElse(true),
+      locale = _text(record, "locale"),
+      timezone = timezone,
+      quietuntil = _quiet_until(ZonedDateTime.ofInstant(now, zone), start, end)
+    )
+  }
+
+  private def _optional_time(record: Record, key: String): Consequence[Option[LocalTime]] =
+    _text(record, key) match {
+      case Some(value) => Consequence { Some(LocalTime.parse(value)) }
+      case None => Consequence.success(None)
+    }
+
+  private def _quiet_until(
+    now: ZonedDateTime,
+    start: Option[LocalTime],
+    end: Option[LocalTime]
+  ): Option[OffsetDateTime] =
+    (start, end) match {
+      case (Some(from), Some(to)) if from == to =>
+        None
+      case (Some(from), Some(to)) if from.isBefore(to) =>
+        Option.when(!now.toLocalTime.isBefore(from) && now.toLocalTime.isBefore(to))(
+          now.toLocalDate.atTime(to).atZone(now.getZone).toOffsetDateTime
+        )
+      case (Some(from), Some(to)) =>
+        if (!now.toLocalTime.isBefore(from))
+          Some(now.toLocalDate.plusDays(1).atTime(to).atZone(now.getZone).toOffsetDateTime)
+        else if (now.toLocalTime.isBefore(to))
+          Some(now.toLocalDate.atTime(to).atZone(now.getZone).toOffsetDateTime)
+        else
+          None
+      case _ =>
+        None
+    }
+
+  private def _text(record: Record, key: String): Option[String] =
+    record.getAny(key).flatMap {
+      case value: Record => value.getString("value")
+      case value: String => Some(value)
+      case value => Option(value).map(_.toString)
+    }.map(_.trim).filter(_.nonEmpty)
+}
+
 object UserNotificationPrimaryFactory extends UserNotificationFactoryBase with Component.PrimaryComponentFactory {
   override protected def create_Component(params: ComponentCreate): Component =
     new UserNotificationPrimaryComponent()
@@ -697,5 +1004,5 @@ object UserNotificationPrimaryFactory extends UserNotificationFactoryBase with C
     params: ComponentCreate,
     comp: Component
   ): Component.Core =
-    componentCore(UserNotificationComponent.name, UserNotificationComponent.componentId)
+    component_core(UserNotificationComponent.name, UserNotificationComponent.componentId)
 }

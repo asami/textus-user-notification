@@ -42,6 +42,10 @@ Operations for creating and reading user-addressed notifications.
 
 #### createNotification
 
+##### DESCRIPTION
+
+Creates a durable notification for a direct user or configured audience.
+
 ##### TYPE
 COMMAND
 
@@ -62,6 +66,10 @@ CreateNotification
 CreateNotificationResult
 
 #### getNotification
+
+##### DESCRIPTION
+
+Loads one notification by identifier for administrative or integration use.
 
 ##### TYPE
 QUERY
@@ -84,6 +92,10 @@ NotificationResult
 
 #### searchNotifications
 
+##### DESCRIPTION
+
+Searches notification records by recipient, type, channel, and delivery state.
+
 ##### TYPE
 QUERY
 
@@ -105,6 +117,10 @@ SearchNotificationsResult
 
 #### getNotificationSummary
 
+##### DESCRIPTION
+
+Returns unread and visible notification counts for the authenticated subject.
+
 ##### TYPE
 QUERY
 
@@ -119,6 +135,10 @@ GetNotificationSummary
 NotificationSummaryResult
 
 #### searchMyNotifications
+
+##### DESCRIPTION
+
+Lists notifications visible to the authenticated subject with inbox filters.
 
 ##### TYPE
 QUERY
@@ -135,6 +155,10 @@ SearchNotificationsResult
 
 #### getMyNotification
 
+##### DESCRIPTION
+
+Loads one notification only when it is visible to the authenticated subject.
+
 ##### TYPE
 QUERY
 
@@ -149,6 +173,10 @@ GetMyNotification
 NotificationResult
 
 #### markNotificationRead
+
+##### DESCRIPTION
+
+Marks one visible notification as read for the authenticated subject.
 
 ##### TYPE
 COMMAND
@@ -165,6 +193,10 @@ NotificationResult
 
 #### dismissNotification
 
+##### DESCRIPTION
+
+Dismisses one visible notification for the authenticated subject.
+
 ##### TYPE
 COMMAND
 
@@ -179,6 +211,10 @@ DismissNotification
 NotificationResult
 
 #### markAllMyNotificationsRead
+
+##### DESCRIPTION
+
+Marks every matching visible notification as read for the authenticated subject.
 
 ##### TYPE
 COMMAND
@@ -203,6 +239,10 @@ Operations for recording and inspecting notification delivery attempts.
 
 #### createDeliveryAttempt
 
+##### DESCRIPTION
+
+Records one channel delivery attempt and its provider outcome for a notification.
+
 ##### TYPE
 COMMAND
 
@@ -223,6 +263,10 @@ CreateDeliveryAttempt
 CreateDeliveryAttemptResult
 
 #### searchDeliveryAttempts
+
+##### DESCRIPTION
+
+Searches delivery attempts by notification, channel, status, and time range.
 
 ##### TYPE
 QUERY
@@ -253,8 +297,22 @@ Operations for storing and reading per-user notification preferences.
 
 #### createNotificationPreference
 
+##### DESCRIPTION
+
+Creates a per-user channel preference including quiet hours and locale settings.
+
 ##### TYPE
 COMMAND
+
+##### ACCESS
+
+###### POLICY
+
+authenticated_only
+
+###### OPERATION_MODEL
+
+internal-service
 
 ##### IMPLEMENTATION
 entity-create
@@ -273,6 +331,10 @@ CreateNotificationPreference
 CreateNotificationPreferenceResult
 
 #### searchNotificationPreferences
+
+##### DESCRIPTION
+
+Searches notification preferences for a user, notification type, or channel.
 
 ##### TYPE
 QUERY
@@ -293,6 +355,160 @@ SearchNotificationPreferences
 ###### TYPE
 SearchNotificationPreferencesResult
 
+# DATATYPE
+
+## UserNotificationAudienceKind
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationAccountSubjectId
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationAudienceQueryJson
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationType
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationChannel
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationTitle
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationBody
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationPriority
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationStatus
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationDedupeKey
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationActionUrl
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationMetadataJson
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationDeliveryProvider
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationProviderMessageId
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationErrorCode
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationErrorMessage
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationQuietHours
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationLocale
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
+## UserNotificationTimeZone
+
+### ATTRIBUTE
+
+| name  | type   | multiplicity |
+|-------+--------+--------------|
+| value | string | 1            |
+
 # ENTITY
 
 ## Notification
@@ -312,19 +528,19 @@ state is stored in NotificationUserState.
 | name            | type     | multiplicity |
 |-----------------+----------+--------------|
 | id              | entityid | 1            |
-| audienceKind    | string   | ?            |
-| recipientUserId | string   | ?            |
-| audienceQueryJson | string | ?            |
-| senderUserId    | string   | ?            |
-| notificationType| string   | 1            |
-| channel         | string   | 1            |
-| title           | string   | 1            |
-| body            | string   | 1            |
-| priority        | string   | ?            |
-| status          | string   | 1            |
-| dedupeKey       | string   | ?            |
-| actionUrl       | string   | ?            |
-| metadataJson    | string   | ?            |
+| audienceKind    | UserNotificationAudienceKind | ?            |
+| recipientUserId | UserNotificationAccountSubjectId | ?            |
+| audienceQueryJson | UserNotificationAudienceQueryJson | ?            |
+| senderUserId    | UserNotificationAccountSubjectId | ?            |
+| notificationType| UserNotificationType | 1            |
+| channel         | UserNotificationChannel | 1            |
+| title           | UserNotificationTitle | 1            |
+| body            | UserNotificationBody | 1            |
+| priority        | UserNotificationPriority | ?            |
+| status          | UserNotificationStatus | 1            |
+| dedupeKey       | UserNotificationDedupeKey | ?            |
+| actionUrl       | UserNotificationActionUrl | ?            |
+| metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant  | ?            |
 | scheduledAt     | instant  | ?            |
 | sentAt          | instant  | ?            |
@@ -348,7 +564,7 @@ multicast, and broadcast notifications.
 |----------------+----------+--------------|
 | id             | entityid | 1            |
 | notificationId | entityid | 1            |
-| userAccountId  | string   | 1            |
+| userAccountId  | UserNotificationAccountSubjectId | 1            |
 | readAt         | instant  | ?            |
 | dismissedAt    | instant  | ?            |
 | createdAt      | instant  | ?            |
@@ -370,15 +586,15 @@ One attempt to deliver a notification through an external or in-app channel.
 |----------------+----------+--------------|
 | id             | entityid | 1            |
 | notificationId | entityid | 1            |
-| channel        | string   | 1            |
-| provider       | string   | ?            |
-| status         | string   | 1            |
+| channel        | UserNotificationChannel | 1            |
+| provider       | UserNotificationDeliveryProvider | ?            |
+| status         | UserNotificationStatus | 1            |
 | attemptNo      | int      | 1            |
 | requestedAt    | instant  | ?            |
 | completedAt    | instant  | ?            |
-| providerMessageId | string | ?           |
-| errorCode      | string   | ?            |
-| errorMessage   | string   | ?            |
+| providerMessageId | UserNotificationProviderMessageId | ?           |
+| errorCode      | UserNotificationErrorCode | ?            |
+| errorMessage   | UserNotificationErrorMessage | ?            |
 
 ## NotificationPreference
 
@@ -395,18 +611,20 @@ Per-user opt-in or opt-out setting for a notification type and channel.
 | name             | type     | multiplicity |
 |------------------+----------+--------------|
 | id               | entityid | 1            |
-| userAccountId    | string   | 1            |
-| notificationType | string   | 1            |
-| channel          | string   | 1            |
+| userAccountId    | UserNotificationAccountSubjectId | 1            |
+| notificationType | UserNotificationType | 1            |
+| channel          | UserNotificationChannel | 1            |
 | enabled          | boolean  | 1            |
-| quietHoursStart  | string   | ?            |
-| quietHoursEnd    | string   | ?            |
-| locale           | string   | ?            |
-| timeZone         | string   | ?            |
+| quietHoursStart  | UserNotificationQuietHours | ?            |
+| quietHoursEnd    | UserNotificationQuietHours | ?            |
+| locale           | UserNotificationLocale | ?            |
+| timeZone         | UserNotificationTimeZone | ?            |
 
-# COMMAND
+# VALUE
 
 ## CreateNotification
+
+- input-kind :: COMMAND
 
 ### DESCRIPTION
 
@@ -416,23 +634,25 @@ Command payload for creating a user notification.
 
 | name            | type    | multiplicity |
 |-----------------+---------+--------------|
-| audienceKind    | string  | ?            |
-| recipientUserId | string  | ?            |
-| audienceQueryJson | string| ?            |
-| senderUserId    | string  | ?            |
-| notificationType| string  | 1            |
-| channel         | string  | 1            |
-| title           | string  | 1            |
-| body            | string  | 1            |
-| priority        | string  | ?            |
-| status          | string  | 1            |
-| dedupeKey       | string  | ?            |
-| actionUrl       | string  | ?            |
-| metadataJson    | string  | ?            |
+| audienceKind    | UserNotificationAudienceKind | ?            |
+| recipientUserId | UserNotificationAccountSubjectId | ?            |
+| audienceQueryJson | UserNotificationAudienceQueryJson | ?            |
+| senderUserId    | UserNotificationAccountSubjectId | ?            |
+| notificationType| UserNotificationType | 1            |
+| channel         | UserNotificationChannel | 1            |
+| title           | UserNotificationTitle | 1            |
+| body            | UserNotificationBody | 1            |
+| priority        | UserNotificationPriority | ?            |
+| status          | UserNotificationStatus | 1            |
+| dedupeKey       | UserNotificationDedupeKey | ?            |
+| actionUrl       | UserNotificationActionUrl | ?            |
+| metadataJson    | UserNotificationMetadataJson | ?            |
 | createdAt       | instant | ?            |
 | scheduledAt     | instant | ?            |
 
 ## CreateDeliveryAttempt
+
+- input-kind :: COMMAND
 
 ### DESCRIPTION
 
@@ -443,17 +663,19 @@ Command payload for recording one notification delivery attempt.
 | name              | type     | multiplicity |
 |-------------------+----------+--------------|
 | notificationId    | entityid | 1            |
-| channel           | string   | 1            |
-| provider          | string   | ?            |
-| status            | string   | 1            |
+| channel           | UserNotificationChannel | 1            |
+| provider          | UserNotificationDeliveryProvider | ?            |
+| status            | UserNotificationStatus | 1            |
 | attemptNo         | int      | 1            |
 | requestedAt       | instant  | ?            |
 | completedAt       | instant  | ?            |
-| providerMessageId | string   | ?            |
-| errorCode         | string   | ?            |
-| errorMessage      | string   | ?            |
+| providerMessageId | UserNotificationProviderMessageId | ?            |
+| errorCode         | UserNotificationErrorCode | ?            |
+| errorMessage      | UserNotificationErrorMessage | ?            |
 
 ## CreateNotificationPreference
+
+- input-kind :: COMMAND
 
 ### DESCRIPTION
 
@@ -463,16 +685,18 @@ Command payload for creating a per-user notification preference.
 
 | name             | type    | multiplicity |
 |------------------+---------+--------------|
-| userAccountId    | string  | 1            |
-| notificationType | string  | 1            |
-| channel          | string  | 1            |
+| userAccountId    | UserNotificationAccountSubjectId | 1            |
+| notificationType | UserNotificationType | 1            |
+| channel          | UserNotificationChannel | 1            |
 | enabled          | boolean | 1            |
-| quietHoursStart  | string  | ?            |
-| quietHoursEnd    | string  | ?            |
-| locale           | string  | ?            |
-| timeZone         | string  | ?            |
+| quietHoursStart  | UserNotificationQuietHours | ?            |
+| quietHoursEnd    | UserNotificationQuietHours | ?            |
+| locale           | UserNotificationLocale | ?            |
+| timeZone         | UserNotificationTimeZone | ?            |
 
 ## MarkNotificationRead
+
+- input-kind :: COMMAND
 
 ### DESCRIPTION
 
@@ -486,6 +710,8 @@ Command payload for marking the current authenticated user's notification read.
 
 ## DismissNotification
 
+- input-kind :: COMMAND
+
 ### DESCRIPTION
 
 Command payload for dismissing the current authenticated user's notification.
@@ -498,6 +724,8 @@ Command payload for dismissing the current authenticated user's notification.
 
 ## MarkAllMyNotificationsRead
 
+- input-kind :: COMMAND
+
 ### DESCRIPTION
 
 Command payload for marking every visible notification read for the current
@@ -507,13 +735,13 @@ authenticated user.
 
 | name             | type   | multiplicity |
 |------------------+--------+--------------|
-| notificationType | string | ?            |
-| channel          | string | ?            |
+| notificationType | UserNotificationType | ?            |
+| channel          | UserNotificationChannel | ?            |
 | includeDismissed | boolean| ?            |
 
-# QUERY
-
 ## GetNotification
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -526,6 +754,8 @@ Query payload for loading one notification.
 | id   | entityid | 1            |
 
 ## GetMyNotification
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -540,6 +770,8 @@ authenticated user.
 
 ## SearchNotifications
 
+- input-kind :: QUERY
+
 ### DESCRIPTION
 
 Query payload for finding notifications by recipient and state.
@@ -548,15 +780,17 @@ Query payload for finding notifications by recipient and state.
 
 | name             | type   | multiplicity |
 |------------------+--------+--------------|
-| recipientUserId  | string | ?            |
-| notificationType | string | ?            |
-| channel          | string | ?            |
-| status           | string | ?            |
+| recipientUserId  | UserNotificationAccountSubjectId | ?            |
+| notificationType | UserNotificationType | ?            |
+| channel          | UserNotificationChannel | ?            |
+| status           | UserNotificationStatus | ?            |
 | unreadOnly       | boolean| ?            |
 | offset           | int    | ?            |
 | limit            | int    | ?            |
 
 ## GetNotificationSummary
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -568,9 +802,11 @@ input.
 
 | name    | type   | multiplicity |
 |---------+--------+--------------|
-| channel | string | ?            |
+| channel | UserNotificationChannel | ?            |
 
 ## SearchMyNotifications
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -582,15 +818,17 @@ input.
 
 | name             | type   | multiplicity |
 |------------------+--------+--------------|
-| notificationType | string | ?            |
-| channel          | string | ?            |
-| status           | string | ?            |
+| notificationType | UserNotificationType | ?            |
+| channel          | UserNotificationChannel | ?            |
+| status           | UserNotificationStatus | ?            |
 | unreadOnly       | boolean| ?            |
 | includeDismissed | boolean| ?            |
 | offset           | int    | ?            |
 | limit            | int    | ?            |
 
 ## SearchDeliveryAttempts
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -601,12 +839,14 @@ Query payload for finding delivery attempts for a notification.
 | name           | type     | multiplicity |
 |----------------+----------+--------------|
 | notificationId | entityid | ?            |
-| channel        | string   | ?            |
-| status         | string   | ?            |
+| channel        | UserNotificationChannel | ?            |
+| status         | UserNotificationStatus | ?            |
 | offset         | int      | ?            |
 | limit          | int      | ?            |
 
 ## SearchNotificationPreferences
+
+- input-kind :: QUERY
 
 ### DESCRIPTION
 
@@ -616,14 +856,12 @@ Query payload for finding notification preferences for one user.
 
 | name             | type   | multiplicity |
 |------------------+--------+--------------|
-| userAccountId    | string | ?            |
-| notificationType | string | ?            |
-| channel          | string | ?            |
+| userAccountId    | UserNotificationAccountSubjectId | ?            |
+| notificationType | UserNotificationType | ?            |
+| channel          | UserNotificationChannel | ?            |
 | enabled          | boolean| ?            |
 | offset           | int    | ?            |
 | limit            | int    | ?            |
-
-# VALUE
 
 ## CreateNotificationResult
 

@@ -1,44 +1,51 @@
 package org.simplemodeling.textus.usernotification.impl
 
+import java.time.{Clock, Instant, ZoneOffset}
+
+import scala.concurrent.{Await, Future}
+import scala.concurrent.duration.*
+
 import org.goldenport.cncf.component.{ComponentCreate, ComponentOrigin}
-import org.goldenport.cncf.context.{ExecutionContext, SecurityContext}
+import org.goldenport.cncf.context.{DataStoreContext, EntityStoreContext, ExecutionContext, ScopeContext, ScopeKind, SecurityContext}
+import org.goldenport.cncf.datastore.{DataStore, DataStoreSpace}
+import org.goldenport.cncf.entity.EntityStoreSpace
+import org.goldenport.cncf.http.WebPageContextRequest
 import org.goldenport.cncf.subsystem.Subsystem
 import org.goldenport.cncf.usernotification.UserNotificationRequest
 import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
 import org.goldenport.configuration.{Configuration, ConfigurationTrace, ResolvedConfiguration}
+import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
 
-final class ComponentFactorySpec extends AnyWordSpec with Matchers {
+final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
   "org.simplemodeling.textus.usernotification.impl.ComponentFactory" should {
     "create the primary user notification component" in {
-      val bundleFactory = new ComponentFactory()
+      Given("a UserNotification bundle factory and subsystem")
+      val bundlefactory = new ComponentFactory()
       val subsystem = new Subsystem(
         name = "user-notification-spec",
         configuration = ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
       )
 
-      val bundle = bundleFactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
+      When("the primary bundle is created")
+      val bundle = bundlefactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
 
+      Then("the bundle contains only the primary UserNotification component")
       bundle.primary.name shouldBe "UserNotification"
       bundle.componentlets shouldBe Vector.empty
       bundle.participants.map(_.name) shouldBe Vector("UserNotification")
     }
 
     "expose a CNCF user notification provider that creates notification records" in {
-      val bundleFactory = new ComponentFactory()
-      val subsystem = new Subsystem(
-        name = "user-notification-spec",
-        configuration = ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
-      )
-      val bundle = bundleFactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
-      subsystem.add(bundle.participants)
-      val component = bundle.primary.asInstanceOf[UserNotificationPrimaryComponent]
-      given ExecutionContext = component.logic.executionContext()
+      Given("an assembled UserNotification component")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
 
+      When("the CNCF notification provider receives a notification request")
       val result = component.userNotificationProviders.head.notify(
         UserNotificationRequest(
           recipientUserId = "alice",
@@ -52,15 +59,228 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         )
       )
 
+      Then("the request is accepted and persisted with an identifier")
       withClue(result.toString) {
         result.isSuccess shouldBe true
       }
       result.toOption.flatMap(_.notificationId) should not be empty
     }
 
-    "summarize unconfirmed notifications for the authenticated recipient only" in {
+    "use the execution clock for persisted notification lifecycle timestamps" in {
+      Given("an assembled component and an execution context with a fixed clock")
+      val component = _component()
+      val now = Instant.parse("2026-07-28T09:30:00Z")
+      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
+        withScope(component.logic.executionContext().cncfCore.scope)
+      given ExecutionContext = _with_privilege(fixedcontext, SecurityContext.Privilege.System)
+      val channel = "spec-execution-clock"
+
+      When("the provider creates and the operation lifecycle updates a notification")
+      val id = _create_notification(component, SecurityContext.Privilege.System.principalId.value, "Clocked", channel)
+      val created = _rows(_record(_operation(
+        component,
+        "searchMyNotifications",
+        "limit" -> "100",
+        "channel" -> channel
+      ))).headOption.getOrElse(fail("missing created notification"))
+      val read = _record(_operation(component, "markNotificationRead", "id" -> id))
+      val dismissed = _record(_operation(component, "dismissNotification", "id" -> id))
+
+      Then("created, read, and dismissed timestamps all come from the injected execution clock")
+      _timestamp(created, "created_at", "createdAt") shouldBe Some(now.toString)
+      _timestamp(read, "read_at", "readAt") shouldBe Some(now.toString)
+      _timestamp(dismissed, "dismissed_at", "dismissedAt") shouldBe Some(now.toString)
+    }
+
+    "honor a manager-authored disabled preference for another subject" in {
+      Given("a system-authorized preference for a disabled recipient channel")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+
+      val configured = _preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> "disabled-user",
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app",
+        "enabled" -> "false",
+        "locale" -> "ja-JP",
+        "timeZone" -> "Asia/Tokyo"
+      )
+      When("the provider evaluates a notification for that recipient")
+      val suppressed = component.userNotificationProviders.head.notify(
+        UserNotificationRequest(
+          recipientUserId = "disabled-user",
+          notificationType = "artscene.exhibition.new",
+          channel = "in-app",
+          title = "新しい展覧会",
+          body = "展覧会情報です。"
+        )
+      )
+      val preferences = _rows(_record(_preference_operation(
+        component,
+        "searchNotificationPreferences",
+        "userAccountId" -> "disabled-user",
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app"
+      )))
+
+      Then("the preference is accepted and the notification is terminally suppressed")
+      configured.isSuccess shouldBe true
+      preferences should have size 1
+      preferences.head.getBoolean("enabled") shouldBe Some(false)
+      suppressed.toOption.map(_.accepted) shouldBe Some(false)
+      suppressed.toOption.flatMap(_.attributes.get("disposition")) shouldBe Some("terminal")
+    }
+
+    "upsert one preference per subject, notification type, and channel" in {
+      Given("an authenticated user and two writes for the same preference identity")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+      val currentuserid = SecurityContext.Privilege.User.principalId.value
+
+      val first = _record(_preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> currentuserid,
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app",
+        "enabled" -> "false",
+        "locale" -> "en-US",
+        "timeZone" -> "UTC"
+      ))
+
+      When("the same preference is written again with updated values")
+      val second = _record(_preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> currentuserid,
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app",
+        "enabled" -> "true",
+        "locale" -> "ja-JP",
+        "timeZone" -> "Asia/Tokyo"
+      ))
+      val preferences = _rows(_record(_preference_operation(
+        component,
+        "searchNotificationPreferences",
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app"
+      )))
+      val allpreferences = _rows(_record(_preference_operation(
+        component,
+        "searchNotificationPreferences"
+      )))
+
+      val accepted = component.userNotificationProviders.head.notify(
+        UserNotificationRequest(
+          recipientUserId = currentuserid,
+          notificationType = "artscene.exhibition.new",
+          channel = "in-app",
+          title = "新しい展覧会",
+          body = "展覧会情報です。"
+        )
+      )
+
+      Then("the original row is updated and its locale metadata is applied")
+      first.getString("id") shouldBe second.getString("id")
+      withClue(s"all preferences: $allpreferences") {
+        allpreferences should have size 1
+        preferences should have size 1
+      }
+      preferences.head.getBoolean("enabled") shouldBe Some(true)
+      accepted.toOption.map(_.accepted) shouldBe Some(true)
+      val created = _rows(_record(_operation(
+        component,
+        "searchMyNotifications",
+        "limit" -> "10"
+      )))
+      created should have size 1
+      val metadata = created.head.getString("metadataJson").orElse(created.head.getString("metadata_json")).getOrElse("")
+      metadata should include("notificationLocale")
+      metadata should include("notificationTimeZone")
+      _operation(
+        component,
+        "dismissNotification",
+        "id" -> created.head.getString("id").getOrElse(fail("notification id is missing"))
+      ).isSuccess shouldBe true
+    }
+
+    "converge concurrent preference writes on one persistent identity" in {
+      Given("one component and concurrent writes for the same preference identity")
+      val component = _component()
+      val currentuserid = SecurityContext.Privilege.User.principalId.value
+      given futureexecutioncontext: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.global
+
+      When("the writes race through independent CNCF execution contexts")
+      val writes = Await.result(
+        Future.traverse((1 to 16).toVector) { index =>
+          Future {
+            given requestcontext: ExecutionContext =
+              _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+            _preference_operation(
+              component,
+              "createNotificationPreference",
+              "userAccountId" -> currentuserid,
+              "notificationType" -> "artscene.exhibition.concurrent",
+              "channel" -> "in-app",
+              "enabled" -> (index % 2 == 0).toString
+            )
+          }
+        },
+        20.seconds
+      )
+      given operationcontext: ExecutionContext =
+        _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+      val preferences = _rows(_record(_preference_operation(
+        component,
+        "searchNotificationPreferences",
+        "notificationType" -> "artscene.exhibition.concurrent",
+        "channel" -> "in-app"
+      )))
+
+      Then("every write succeeds and one preference row remains")
+      writes.foreach(_.isSuccess shouldBe true)
+      val ids = writes.flatMap(_.toOption).map {
+        case OperationResponse.RecordResponse(record) =>
+          record.getString("id").getOrElse(fail(s"missing preference id: $record"))
+        case other =>
+          fail(s"expected preference record response but got $other")
+      }
+      ids.distinct should have size 1
+      preferences should have size 1
+    }
+
+    "reject ordinary-user access to another subject's preferences" in {
+      Given("an authenticated ordinary user")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+
+      When("the user creates or searches another subject's preference")
+      val create = _preference_operation(
+        component,
+        "createNotificationPreference",
+        "userAccountId" -> "other-user",
+        "notificationType" -> "artscene.exhibition.new",
+        "channel" -> "in-app",
+        "enabled" -> "false"
+      )
+      val search = _preference_operation(
+        component,
+        "searchNotificationPreferences",
+        "userAccountId" -> "other-user"
+      )
+
+      Then("both operations fail at the ownership boundary")
+      create.isSuccess shouldBe false
+      search.isSuccess shouldBe false
+    }
+
+    "summarize unconfirmed notifications for the authenticated recipient only" in {
+      Given("notifications for the authenticated subject and another recipient")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
+      val systemcontext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
 
       component.userNotificationProviders.head.notify(
         UserNotificationRequest(
@@ -83,38 +303,49 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
           status = "Queued",
           metadata = Map("jobId" -> "job-2")
         )
-      ).isSuccess shouldBe true
+      )(using systemcontext).isSuccess shouldBe true
 
+      When("the authenticated subject requests its notification summary")
       val record = _summary(component)
 
+      Then("only that subject's unconfirmed notification is counted")
       record.getInt("unconfirmedCount") shouldBe Some(1)
     }
 
     "reject anonymous notification summary access" in {
+      Given("an anonymous execution context")
       val component = _component()
       given ExecutionContext = ExecutionContext.test(SecurityContext.Privilege.Anonymous)
 
+      When("the anonymous subject requests a notification summary")
       val result = _summary_result(component)
 
+      Then("the request is rejected")
       result.isSuccess shouldBe false
     }
 
     "search current-user notifications and hide other recipients" in {
+      Given("one notification for the current user and one for another recipient")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
       val channel = "spec-search"
       _create_notification(component, SecurityContext.Privilege.User.principalId.value, "Mine", channel)
-      _create_notification(component, "other-user", "Other", channel)
+      _create_notification(component, "other-user", "Other", channel)(using
+        _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      )
 
+      When("the current user searches its inbox")
       val record = _record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))
       val rows = _rows(record)
 
+      Then("only the current user's notification is visible")
       rows should have size 1
       rows.head.getString("title") shouldBe Some("Mine")
       rows.head.getString("recipient_user_id") shouldBe Some(SecurityContext.Privilege.User.principalId.value)
     }
 
     "show broadcast and multicast notifications without duplicating notification bodies" in {
+      Given("broadcast, matching multicast, and unrelated multicast notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
       val channel = "spec-audience"
@@ -124,12 +355,14 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         "Multicast",
         channel,
         "multicast",
-        audienceQueryJson = Some(s"""{"subjectId":"${SecurityContext.Privilege.User.principalId.value}"}""")
+        audiencequeryjson = Some(s"""{"subjectId":"${SecurityContext.Privilege.User.principalId.value}"}""")
       )
-      _create_audience_notification(component, "Other multicast", channel, "multicast", audienceQueryJson = Some("""{"subjectId":"other"}"""))
+      _create_audience_notification(component, "Other multicast", channel, "multicast", audiencequeryjson = Some("""{"subjectId":"other"}"""))
 
+      When("the current user searches its visible notifications")
       val rows = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
 
+      Then("the matching shared notifications appear once without direct recipient ids")
       rows.map(_.getString("title")).toSet shouldBe Set(Some("Broadcast"), Some("Multicast"))
       rows.foreach { row =>
         row.getString("recipient_user_id") shouldBe empty
@@ -138,12 +371,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
     }
 
     "return an empty current-user notification result when no notifications exist" in {
+      Given("an authenticated user with no notifications on a channel")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
       val channel = "spec-empty-notifications"
 
+      When("the user searches that empty channel")
       val record = _record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))
 
+      Then("the result reports an empty unread view")
       _rows(record) shouldBe empty
       record.getInt("fetchedCount").orElse(record.getInt("fetched_count")) shouldBe Some(0)
       record.getInt("unreadCount").orElse(record.getInt("unread_count")) shouldBe Some(0)
@@ -155,6 +391,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
     }
 
     "load, mark read, and dismiss only current-user notifications" in {
+      Given("an authenticated user with one visible notification")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
       val channel = "spec-detail"
@@ -162,22 +399,11 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       val id = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))).head.
         getString("id").getOrElse(fail("missing notification id"))
 
+      When("the user loads, marks, and dismisses that notification")
       val loaded = _record(_operation(component, "getMyNotification", "id" -> id))
-      loaded.getString("title") shouldBe Some("Readable")
-      loaded.getString("read_at") should not be empty
-      loaded.getString("read_state_read_at") should not be empty
-
       val read = _record(_operation(component, "markNotificationRead", "id" -> id))
-      read.getString("read_at") should not be empty
-      read.getString("read_state_read_at") should not be empty
-
       val dismissed = _record(_operation(component, "dismissNotification", "id" -> id))
-      dismissed.getString("dismissed_at") should not be empty
-      dismissed.getString("dismissed_state_dismissed_at") should not be empty
-
       val hidden = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
-      hidden shouldBe empty
-
       val included = _rows(_record(_operation(
         component,
         "searchMyNotifications",
@@ -186,10 +412,21 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         "unreadOnly" -> "false",
         "includeDismissed" -> "true"
       )))
+
+      Then("read state is recorded, dismissed notifications are hidden by default, and can be included explicitly")
+      loaded.getString("title") shouldBe Some("Readable")
+      loaded.getString("read_at") should not be empty
+      loaded.getString("read_state_read_at") should not be empty
+      read.getString("read_at") should not be empty
+      read.getString("read_state_read_at") should not be empty
+      dismissed.getString("dismissed_at") should not be empty
+      dismissed.getString("dismissed_state_dismissed_at") should not be empty
+      hidden shouldBe empty
       included should have size 1
     }
 
     "mark all current-user notifications read" in {
+      Given("an authenticated user with direct and broadcast unread notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
       val channel = "spec-mark-all"
@@ -197,14 +434,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       _create_audience_notification(component, "All users", channel, "broadcast")
 
       val before = _summary(component, "channel" -> channel)
-      before.getInt("unconfirmedCount") shouldBe Some(2)
 
+      When("the user marks every visible notification as read")
       val marked = _record(_operation(component, "markAllMyNotificationsRead", "channel" -> channel))
-      marked.getInt("markedCount").orElse(marked.getInt("marked_count")) shouldBe Some(2)
-      marked.getInt("unconfirmedCount").orElse(marked.getInt("unconfirmed_count")) shouldBe Some(0)
-
       val unread = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
-      unread shouldBe empty
       val all = _rows(_record(_operation(
         component,
         "searchMyNotifications",
@@ -212,57 +445,67 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
         "channel" -> channel,
         "unreadOnly" -> "false"
       )))
-      all should have size 2
-      val allRecord = _record(_operation(
+      val allrecord = _record(_operation(
         component,
         "searchMyNotifications",
         "limit" -> "100",
         "channel" -> channel,
         "unreadOnly" -> "false"
       ))
-      allRecord.getInt("unreadCount").orElse(allRecord.getInt("unread_count")) shouldBe Some(0)
-      allRecord.getString("view_mode") shouldBe Some("all")
-      allRecord.getBoolean("can_mark_all_read").orElse(allRecord.getBoolean("canMarkAllRead")) shouldBe empty
-      allRecord.getString("mark_all_read_disabled") shouldBe empty
-      allRecord.getString("unread_filter_class") shouldBe empty
-      allRecord.getString("all_filter_class") shouldBe empty
+
+      Then("all visible notifications are read and remain available in the all view")
+      before.getInt("unconfirmedCount") shouldBe Some(2)
+      marked.getInt("markedCount").orElse(marked.getInt("marked_count")) shouldBe Some(2)
+      marked.getInt("unconfirmedCount").orElse(marked.getInt("unconfirmed_count")) shouldBe Some(0)
+      unread shouldBe empty
+      all should have size 2
+      allrecord.getInt("unreadCount").orElse(allrecord.getInt("unread_count")) shouldBe Some(0)
+      allrecord.getString("view_mode") shouldBe Some("all")
+      allrecord.getBoolean("can_mark_all_read").orElse(allrecord.getBoolean("canMarkAllRead")) shouldBe empty
+      allrecord.getString("mark_all_read_disabled") shouldBe empty
+      allrecord.getString("unread_filter_class") shouldBe empty
+      allrecord.getString("all_filter_class") shouldBe empty
     }
 
     "publish a standalone notifications web app contract" in {
-      val webDescriptor = scala.io.Source.fromFile("src/main/car/web/web.yaml", "UTF-8").mkString
+      Given("the packaged UserNotification web descriptor and templates")
+      val webdescriptor = scala.io.Source.fromFile("src/main/car/web/web.yaml", "UTF-8").mkString
       val layout = scala.io.Source.fromFile("src/main/web/WEB-INF/layouts/notifications.html", "UTF-8").mkString
       val index = scala.io.Source.fromFile("src/main/web/index.html", "UTF-8").mkString
-      val appIndex = scala.io.Source.fromFile("src/main/web/notifications/index.html", "UTF-8").mkString
+      val appindex = scala.io.Source.fromFile("src/main/web/notifications/index.html", "UTF-8").mkString
       val list = scala.io.Source.fromFile("src/main/web/notifications__success.html", "UTF-8").mkString
-      val appList = scala.io.Source.fromFile("src/main/web/notifications/notifications__success.html", "UTF-8").mkString
+      val applist = scala.io.Source.fromFile("src/main/web/notifications/notifications__success.html", "UTF-8").mkString
       val detail = scala.io.Source.fromFile("src/main/web/notification__success.html", "UTF-8").mkString
-      val appDetail = scala.io.Source.fromFile("src/main/web/notifications/notification__success.html", "UTF-8").mkString
+      val appdetail = scala.io.Source.fromFile("src/main/web/notifications/notification__success.html", "UTF-8").mkString
       val forbidden = scala.io.Source.fromFile("src/main/web/notifications/__403.html", "UTF-8").mkString
-      val adminPage = scala.io.Source.fromFile("src/main/web/admin/notifications.html", "UTF-8").mkString
+      val adminpage = scala.io.Source.fromFile("src/main/web/admin/notifications.html", "UTF-8").mkString
 
-      webDescriptor should include ("name: notifications")
-      webDescriptor should include ("route: /web/notifications")
-      webDescriptor should include ("layout: notifications")
-      webDescriptor should include ("composition: article")
-      webDescriptor should include ("routes:")
-      webDescriptor should include ("path: /web/notifications")
-      webDescriptor should include ("component: textus-user-notification")
-      webDescriptor should include ("search-my-notifications: protected")
-      webDescriptor should include ("authorization:")
-      webDescriptor should include ("textus-user-notification.notification.search-my-notifications:")
-      webDescriptor should include ("requireAuthenticated: true")
-      webDescriptor should include ("notificationType:")
-      webDescriptor should include ("values: [cncf.job]")
-      webDescriptor should include ("channel:")
-      webDescriptor should include ("values: [in-app]")
-      webDescriptor should include ("mark-notification-read: protected")
-      webDescriptor should include ("mark-all-my-notifications-read: protected")
-      webDescriptor should include ("successRedirect: /web/notifications")
-      webDescriptor should include ("pages:")
-      webDescriptor should include ("Notification Admin")
-      webDescriptor should include ("/web/textus-user-notification/admin/notifications")
-      webDescriptor should include ("audience: application")
-      webDescriptor should include ("entity.notification_user_state:")
+      When("the standalone web application contract is inspected")
+
+      Then("the descriptor exposes protected application and admin routes")
+      webdescriptor should include ("name: notifications")
+      webdescriptor should include ("route: /web/notifications")
+      webdescriptor should include ("layout: notifications")
+      webdescriptor should include ("composition: article")
+      webdescriptor should include ("routes:")
+      webdescriptor should include ("path: /web/notifications")
+      webdescriptor should include ("component: textus-user-notification")
+      webdescriptor should include ("search-my-notifications: protected")
+      webdescriptor should include ("authorization:")
+      webdescriptor should include ("textus-user-notification.notification.search-my-notifications:")
+      webdescriptor should include ("requireAuthenticated: true")
+      webdescriptor should include ("notificationType:")
+      webdescriptor should include ("values: [cncf.job]")
+      webdescriptor should include ("channel:")
+      webdescriptor should include ("values: [in-app]")
+      webdescriptor should include ("mark-notification-read: protected")
+      webdescriptor should include ("mark-all-my-notifications-read: protected")
+      webdescriptor should include ("successRedirect: /web/notifications")
+      webdescriptor should include ("pages:")
+      webdescriptor should include ("Notification Admin")
+      webdescriptor should include ("/web/textus-user-notification/admin/notifications")
+      webdescriptor should include ("audience: application")
+      webdescriptor should include ("entity.notification_user_state:")
       layout should include ("${content}")
       layout should include ("${partial.navigation}")
       index should include ("<textus:operation-result")
@@ -273,13 +516,13 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       index should include ("""unreadOnly="true"""")
       index should not include ("notificationType")
       index should not include ("notification-channel")
-      appIndex should include ("<textus:operation-result")
-      appIndex should include ("""operation="search-my-notifications"""")
-      appIndex should include ("""debug-label="Notifications list"""")
-      appIndex should include ("""textus.form.page="notifications"""")
-      appIndex should include ("""unreadOnly="true"""")
-      appIndex should not include ("All notification types")
-      appIndex should not include ("All channels")
+      appindex should include ("<textus:operation-result")
+      appindex should include ("""operation="search-my-notifications"""")
+      appindex should include ("""debug-label="Notifications list"""")
+      appindex should include ("""textus.form.page="notifications"""")
+      appindex should include ("""unreadOnly="true"""")
+      appindex should not include ("All notification types")
+      appindex should not include ("All channels")
       list should include ("<textus:card-list")
       list should include ("""href="/web/notifications"""")
       list should include ("""href="/web/notifications?unreadOnly=false"""")
@@ -298,45 +541,87 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
       list should not include ("notification-result-type")
       list should not include ("notification-result-channel")
       list should include ("/form/textus-user-notification/notification/mark-all-my-notifications-read")
-      appList should include ("<textus:card-list")
-      appList should include ("""href="/web/notifications"""")
-      appList should include ("""href="/web/notifications?unreadOnly=false"""")
-      appList should include ("""total="result.body.data.total_count"""")
+      list should include ("/form/textus-user-notification/preference/create-notification-preference")
+      applist should include ("<textus:card-list")
+      applist should include ("""href="/web/notifications"""")
+      applist should include ("""href="/web/notifications?unreadOnly=false"""")
+      applist should include ("""total="result.body.data.total_count"""")
+      applist should include ("/form/textus-user-notification/preference/create-notification-preference")
       detail should include ("/form/textus-user-notification/notification/dismiss-notification")
       detail should include ("/web/notifications")
-      appDetail should include ("/form/textus-user-notification/notification/dismiss-notification")
-      appDetail should include ("/web/notifications")
+      appdetail should include ("/form/textus-user-notification/notification/dismiss-notification")
+      appdetail should include ("/web/notifications")
       forbidden should include ("Sign in required")
       forbidden should include ("/web/textus-user-account/signin?returnTo=%2Fweb%2Fnotifications")
-      adminPage should include ("Notification Admin")
-      adminPage should include ("card")
-      adminPage should include ("/web/textus-user-notification/admin/entities/notification")
-      adminPage should include ("/web/textus-user-notification/admin/entities/notification_delivery_attempt")
-      adminPage should include ("/web/textus-user-notification/admin/entities/notification_preference")
-      adminPage should include ("/web/textus-user-notification/admin/entities/notification_user_state")
-      adminPage should include ("""method="get"""")
-      adminPage should include ("Filter notifications")
+      adminpage should include ("Notification Admin")
+      adminpage should include ("card")
+      adminpage should include ("/web/textus-user-notification/admin/entities/notification")
+      adminpage should include ("/web/textus-user-notification/admin/entities/notification_delivery_attempt")
+      adminpage should include ("/web/textus-user-notification/admin/entities/notification_preference")
+      adminpage should include ("/web/textus-user-notification/admin/entities/notification_user_state")
+      adminpage should include ("""method="get"""")
+      adminpage should include ("Filter notifications")
+    }
+
+    "request notification badge context for an authenticated standalone subject without a session cookie" in {
+      Given("an authenticated page context backed by the stable local subject")
+      val component = _component()
+      val provider = TextusUserNotificationPageContextProvider(component)
+      val request = WebPageContextRequest(
+        app = "art-scene",
+        page = Vector("textus-art-scene"),
+        routePath = "/web/art-scene/textus-art-scene",
+        sessionId = None,
+        authenticated = true
+      )
+
+      When("the page-context provider builds its composite query")
+      val queries = provider.queries(request)
+
+      Then("the summary query uses the current execution subject without inventing a session")
+      queries should have size 1
+      queries.head.request.operation shouldBe "getNotificationSummary"
+      queries.head.request.properties.map(_.name) should not contain "x-textus-session"
     }
 
     "be registered for class-dir ServiceLoader discovery" in {
-      val resourceName = "META-INF/services/org.goldenport.cncf.component.Component$BundleFactory"
-      val resource = Option(getClass.getClassLoader.getResourceAsStream(resourceName)).getOrElse(
-        fail(s"missing ServiceLoader resource: $resourceName")
+      Given("the generated class-directory ServiceLoader resource")
+      val resourcename = "META-INF/services/org.goldenport.cncf.component.Component$BundleFactory"
+
+      When("the BundleFactory registration is loaded")
+      val resource = Option(getClass.getClassLoader.getResourceAsStream(resourcename)).getOrElse(
+        fail(s"missing ServiceLoader resource: $resourcename")
       )
       val content =
         scala.io.Source.fromInputStream(resource, "UTF-8").mkString.trim
 
+      Then("the handwritten ComponentFactory is registered")
       content shouldBe "org.simplemodeling.textus.usernotification.impl.ComponentFactory"
     }
   }
 
   private def _component(): UserNotificationPrimaryComponent = {
-    val bundleFactory = new ComponentFactory()
+    val base = ExecutionContext.create()
+    val datastorespace = new DataStoreSpace().addDataStore(DataStore.inMemorySearchable())
+    val entitystorespace = EntityStoreSpace.create(
+      ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
+    )
+    val scope = ScopeContext.Instance(ScopeContext.Core(
+      kind = ScopeKind.Subsystem,
+      name = "user-notification-spec",
+      parent = None,
+      observabilityContext = base.observability,
+      httpDriverOption = None,
+      datastore = Some(DataStoreContext(datastorespace)),
+      entitystore = Some(EntityStoreContext(entitystorespace))
+    ))
+    val bundlefactory = new ComponentFactory()
     val subsystem = new Subsystem(
       name = "user-notification-spec",
+      scopeContext = Some(scope),
       configuration = ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
     )
-    val bundle = bundleFactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
+    val bundle = bundlefactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
     subsystem.add(bundle.participants)
     bundle.primary.asInstanceOf[UserNotificationPrimaryComponent]
   }
@@ -379,15 +664,30 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
     component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
   }
 
+  private def _preference_operation(
+    component: UserNotificationPrimaryComponent,
+    operation: String,
+    properties: (String, String)*
+  )(using ctx: ExecutionContext) = {
+    val request = Request.of(
+      component = UserNotificationComponent.name,
+      service = "Preference",
+      operation = operation,
+      properties = properties.map { case (k, v) => Property(k, v, None) }.toList
+    )
+    val action = component.logic.makeOperationRequest(request).TAKE
+    component.logic.executeAction(action.asInstanceOf[org.goldenport.cncf.action.Action], ctx)
+  }
+
   private def _create_notification(
     component: UserNotificationPrimaryComponent,
-    recipientUserId: String,
+    recipientuserid: String,
     title: String,
     channel: String = "in-app"
   )(using ExecutionContext): String = {
     val result = component.userNotificationProviders.head.notify(
       UserNotificationRequest(
-        recipientUserId = recipientUserId,
+        recipientUserId = recipientuserid,
         notificationType = "cncf.job",
         channel = channel,
         title = title,
@@ -403,18 +703,18 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
     component: UserNotificationPrimaryComponent,
     title: String,
     channel: String,
-    audienceKind: String,
-    audienceQueryJson: Option[String] = None
+    audiencekind: String,
+    audiencequeryjson: Option[String] = None
   )(using ExecutionContext): String = {
     val properties =
       Vector(
-        "audienceKind" -> audienceKind,
+        "audienceKind" -> audiencekind,
         "notificationType" -> "cncf.job",
         "channel" -> channel,
         "title" -> title,
         "body" -> s"$title body",
         "status" -> "Queued"
-      ) ++ audienceQueryJson.map("audienceQueryJson" -> _)
+      ) ++ audiencequeryjson.map("audienceQueryJson" -> _)
     _operation(component, "createNotification", properties*).TAKE match {
       case OperationResponse.Scalar(value) => value.toString
       case OperationResponse.RecordResponse(record) =>
@@ -431,6 +731,12 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers {
 
   private def _rows(record: Record): Vector[Record] =
     record.getVector("data").getOrElse(Vector.empty).collect { case r: Record => r }
+
+  private def _timestamp(
+    record: Record,
+    names: String*
+  ): Option[String] =
+    names.iterator.flatMap(record.getString).nextOption()
 
   private def _with_privilege(
     context: ExecutionContext,
