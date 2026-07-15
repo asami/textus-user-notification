@@ -385,9 +385,9 @@ SearchNotificationPreferencesResult
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 255        |
 
 ## UserNotificationMetadataJson
 
@@ -401,33 +401,33 @@ SearchNotificationPreferencesResult
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 64         |
 
 ## UserNotificationProviderMessageId
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 512        |
 
 ## UserNotificationErrorCode
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 128        |
 
 ## UserNotificationErrorMessage
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 4096       |
 
 # POWERTYPE
 
