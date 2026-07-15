@@ -357,14 +357,6 @@ SearchNotificationPreferencesResult
 
 # DATATYPE
 
-## UserNotificationAudienceKind
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationAccountSubjectId
 
 ### ATTRIBUTE
@@ -389,23 +381,7 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationChannel
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationBody
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
-## UserNotificationPriority
 
 ### ATTRIBUTE
 
@@ -490,6 +466,40 @@ absolute `url` datatype.
 | name  | type   | multiplicity |
 |-------+--------+--------------|
 | value | string | 1            |
+
+# POWERTYPE
+
+## UserNotificationAudienceKind
+
+package = org.simplemodeling.textus.usernotification.value
+
+| name      | label     |
+| ---       | ---       |
+| direct    | Direct    |
+| multicast | Multicast |
+| broadcast | Broadcast |
+
+## UserNotificationChannel
+
+package = org.simplemodeling.textus.usernotification.value
+
+| name   | label  |
+| ---    | ---    |
+| in_app | In-app |
+| email  | Email  |
+| sms    | SMS    |
+| push   | Push   |
+
+## UserNotificationPriority
+
+package = org.simplemodeling.textus.usernotification.value
+
+| name   | label  |
+| ---    | ---    |
+| low    | Low    |
+| normal | Normal |
+| high   | High   |
+| urgent | Urgent |
 
 # ENTITY
 

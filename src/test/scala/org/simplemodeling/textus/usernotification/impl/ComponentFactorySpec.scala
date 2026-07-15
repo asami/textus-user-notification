@@ -20,9 +20,33 @@ import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
+import org.simplemodeling.textus.usernotification.value.{CreateNotification, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationPriority}
 
 final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
   "org.simplemodeling.textus.usernotification.impl.ComponentFactory" should {
+    "expose audience, channel, and priority as closed generated powertypes" in {
+      Given("the notification powertypes generated from CML")
+
+      When("canonical and unknown external values are resolved")
+      val direct = UserNotificationAudienceKind.from("direct")
+      val channel = UserNotificationChannel.from("in_app")
+      val priority = UserNotificationPriority.from("urgent")
+
+      Then("only the declared finite vocabularies are accepted")
+      direct shouldBe Some(UserNotificationAudienceKind.direct)
+      channel shouldBe Some(UserNotificationChannel.in_app)
+      priority shouldBe Some(UserNotificationPriority.urgent)
+      UserNotificationAudienceKind.from("segment") shouldBe None
+      UserNotificationChannel.from("in-app") shouldBe None
+      UserNotificationChannel.from("custom-provider") shouldBe None
+      UserNotificationPriority.from("critical") shouldBe None
+
+      And("generated operation input construction rejects those values")
+      _create_notification_input("segment", "in_app", "normal").isFaillure shouldBe true
+      _create_notification_input("direct", "custom-provider", "normal").isFaillure shouldBe true
+      _create_notification_input("direct", "in_app", "critical").isFaillure shouldBe true
+    }
+
     "create the primary user notification component" in {
       Given("a UserNotification bundle factory and subsystem")
       val bundlefactory = new ComponentFactory()
@@ -50,7 +74,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         UserNotificationRequest(
           recipientUserId = "alice",
           notificationType = "cncf.job",
-          channel = "in-app",
+          channel = "in_app",
           title = "Job succeeded",
           body = "Job job-1 is Succeeded.",
           status = "Queued",
@@ -73,7 +97,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
         withScope(component.logic.executionContext().cncfCore.scope)
       given ExecutionContext = _with_privilege(fixedcontext, SecurityContext.Privilege.System)
-      val channel = "spec-execution-clock"
+      val channel = "email"
 
       When("the provider creates and the operation lifecycle updates a notification")
       val id = _create_notification(component, SecurityContext.Privilege.System.principalId.value, "Clocked", channel)
@@ -102,7 +126,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "createNotificationPreference",
         "userAccountId" -> "disabled-user",
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app",
+        "channel" -> "in_app",
         "enabled" -> "false",
         "locale" -> "ja-JP",
         "timeZone" -> "Asia/Tokyo"
@@ -112,7 +136,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         UserNotificationRequest(
           recipientUserId = "disabled-user",
           notificationType = "artscene.exhibition.new",
-          channel = "in-app",
+          channel = "in_app",
           title = "新しい展覧会",
           body = "展覧会情報です。"
         )
@@ -122,7 +146,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "searchNotificationPreferences",
         "userAccountId" -> "disabled-user",
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app"
+        "channel" -> "in_app"
       )))
 
       Then("the preference is accepted and the notification is terminally suppressed")
@@ -144,7 +168,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "createNotificationPreference",
         "userAccountId" -> currentuserid,
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app",
+        "channel" -> "in_app",
         "enabled" -> "false",
         "locale" -> "en-US",
         "timeZone" -> "UTC"
@@ -156,7 +180,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "createNotificationPreference",
         "userAccountId" -> currentuserid,
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app",
+        "channel" -> "in_app",
         "enabled" -> "true",
         "locale" -> "ja-JP",
         "timeZone" -> "Asia/Tokyo"
@@ -165,7 +189,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         component,
         "searchNotificationPreferences",
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app"
+        "channel" -> "in_app"
       )))
       val allpreferences = _rows(_record(_preference_operation(
         component,
@@ -176,7 +200,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         UserNotificationRequest(
           recipientUserId = currentuserid,
           notificationType = "artscene.exhibition.new",
-          channel = "in-app",
+          channel = "in_app",
           title = "新しい展覧会",
           body = "展覧会情報です。"
         )
@@ -223,7 +247,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
               "createNotificationPreference",
               "userAccountId" -> currentuserid,
               "notificationType" -> "artscene.exhibition.concurrent",
-              "channel" -> "in-app",
+              "channel" -> "in_app",
               "enabled" -> (index % 2 == 0).toString
             )
           }
@@ -236,7 +260,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         component,
         "searchNotificationPreferences",
         "notificationType" -> "artscene.exhibition.concurrent",
-        "channel" -> "in-app"
+        "channel" -> "in_app"
       )))
 
       Then("every write succeeds and one preference row remains")
@@ -262,7 +286,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "createNotificationPreference",
         "userAccountId" -> "other-user",
         "notificationType" -> "artscene.exhibition.new",
-        "channel" -> "in-app",
+        "channel" -> "in_app",
         "enabled" -> "false"
       )
       val search = _preference_operation(
@@ -286,7 +310,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         UserNotificationRequest(
           recipientUserId = SecurityContext.Privilege.User.principalId.value,
           notificationType = "cncf.job",
-          channel = "in-app",
+          channel = "in_app",
           title = "Job succeeded",
           body = "Job job-1 is Succeeded.",
           status = "Queued",
@@ -297,7 +321,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         UserNotificationRequest(
           recipientUserId = "other-user",
           notificationType = "cncf.job",
-          channel = "in-app",
+          channel = "in_app",
           title = "Other job",
           body = "Job job-2 is Succeeded.",
           status = "Queued",
@@ -328,7 +352,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("one notification for the current user and one for another recipient")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
-      val channel = "spec-search"
+      val channel = "sms"
       _create_notification(component, SecurityContext.Privilege.User.principalId.value, "Mine", channel)
       _create_notification(component, "other-user", "Other", channel)(using
         _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -348,7 +372,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("broadcast, matching multicast, and unrelated multicast notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
-      val channel = "spec-audience"
+      val channel = "push"
       _create_audience_notification(component, "Broadcast", channel, "broadcast")
       _create_audience_notification(
         component,
@@ -374,7 +398,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("an authenticated user with no notifications on a channel")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
-      val channel = "spec-empty-notifications"
+      val channel = "email"
 
       When("the user searches that empty channel")
       val record = _record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))
@@ -394,7 +418,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("an authenticated user with one visible notification")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
-      val channel = "spec-detail"
+      val channel = "sms"
       _create_notification(component, SecurityContext.Privilege.User.principalId.value, "Readable", channel)
       val id = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))).head.
         getString("id").getOrElse(fail("missing notification id"))
@@ -433,7 +457,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val component = _component()
       val subjectid = "7hjjxQeJzVkVImNOpTs8o"
       given ExecutionContext = _with_subject(component.logic.executionContext(), subjectid)
-      val channel = "spec-numeric-subject"
+      val channel = "push"
       val id = _create_notification(component, subjectid, "Numeric subject", channel)
 
       When("the account subject opens the notification twice")
@@ -449,7 +473,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("an authenticated user with direct and broadcast unread notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
-      val channel = "spec-mark-all"
+      val channel = "in_app"
       _create_notification(component, SecurityContext.Privilege.User.principalId.value, "One", channel)
       _create_audience_notification(component, "All users", channel, "broadcast")
 
@@ -517,7 +541,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       webdescriptor should include ("notificationType:")
       webdescriptor should include ("values: [cncf.job]")
       webdescriptor should include ("channel:")
-      webdescriptor should include ("values: [in-app]")
+      webdescriptor should include ("values: [in_app, email, sms, push]")
       webdescriptor should include ("mark-notification-read: protected")
       webdescriptor should include ("mark-all-my-notifications-read: protected")
       webdescriptor should include ("successRedirect: /web/notifications")
@@ -697,7 +721,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     component: UserNotificationPrimaryComponent,
     recipientuserid: String,
     title: String,
-    channel: String = "in-app"
+    channel: String = "in_app"
   )(using ExecutionContext): String = {
     val result = component.userNotificationProviders.head.notify(
       UserNotificationRequest(
@@ -712,6 +736,21 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     )
     result.toOption.flatMap(_.notificationId).getOrElse(fail(s"notification create failed: $result"))
   }
+
+  private def _create_notification_input(
+    audiencekind: String,
+    channel: String,
+    priority: String
+  ) =
+    CreateNotification.createC(Record.dataAuto(
+      "audienceKind" -> audiencekind,
+      "notificationType" -> "cncf.job",
+      "channel" -> channel,
+      "title" -> "Generated input boundary",
+      "body" -> "Generated input boundary body",
+      "priority" -> priority,
+      "status" -> "Queued"
+    ))
 
   private def _create_audience_notification(
     component: UserNotificationPrimaryComponent,

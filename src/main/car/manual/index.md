@@ -35,10 +35,12 @@ identifier, and structured error details.
 `NotificationPreference` records whether a user enables a notification type on
 a channel and carries optional quiet-hours, locale, and time-zone settings.
 
-Notification types, channels, statuses, account subject identifiers, provider
-identifiers, locale, time zone, and other scalar concepts use dedicated CML
-datatypes. The deployment defines the supported canonical string values and
-delivery providers; clients should not invent values outside that policy.
+Audience kind, channel, and priority use closed CML powertypes. Their canonical
+values are published by generated Help and OpenAPI; clients must not invent
+values outside those vocabularies. Notification type, lifecycle status,
+account subject identifiers, and provider identifiers remain distinct domain
+contracts. The deployment selects delivery providers independently from the
+closed channel vocabulary.
 
 ## Notification Service
 

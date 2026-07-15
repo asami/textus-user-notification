@@ -75,7 +75,7 @@ form:
         placeholder: All notification types
       channel:
         type: select
-        values: [in-app]
+        values: [in_app, email, sms, push]
         placeholder: All channels
   textus-user-notification.notification.get-my-notification:
     enabled: true
