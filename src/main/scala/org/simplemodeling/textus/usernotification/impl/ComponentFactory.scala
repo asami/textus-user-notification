@@ -575,7 +575,6 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         "recipient_user_id",
         "notification_type",
         "channel",
-        "body",
         "priority",
         "status",
         "action_url",
@@ -592,7 +591,6 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       base ++ recipient ++ Record.dataAuto(
         "notification_type" -> notification.notificationType.value,
         "channel" -> notification.channel.value,
-        "body" -> notification.body.displayMessage(executionContext.locale),
         "priority" -> notification.priority.map(_.value).getOrElse(""),
         "status" -> notification.status.value,
         "action_url" -> notification.actionUrl.map(_.toString).getOrElse(""),

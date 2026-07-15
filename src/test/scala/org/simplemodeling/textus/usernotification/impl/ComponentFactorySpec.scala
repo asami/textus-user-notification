@@ -18,7 +18,7 @@ import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
 import org.goldenport.configuration.{Configuration, ConfigurationTrace, ResolvedConfiguration}
-import org.goldenport.datatype.{I18nString, I18nText}
+import org.goldenport.datatype.{I18nString, I18nText, I18nTitle}
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -129,8 +129,13 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         Vector(Locale.ENGLISH -> "Notification body")
       )))
 
-      When("the generated value crosses its datastore boundary and the create operation stores the notification")
+      When("the generated value crosses its API and datastore boundaries and the create operation stores the notification")
       val generated = _create_notification_input("direct", "in_app", "normal", body = body).TAKE
+      val external = generated.toRecord()
+      val externalbody = external.getRecord("body").getOrElse(
+        fail(s"generated API record must keep body as a locale map: $external")
+      )
+      val externalreloaded = CreateNotification.createC(external).TAKE
       val reloaded = CreateNotification.createC(generated.toDataStore()).TAKE
       val result = _operation_any(
         component,
@@ -150,14 +155,25 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       }
       val stored = _record(_operation(component, "getNotification", "id" -> id))
 
-      Then("all locale entries remain in the canonical generated value")
+      Then("all locale entries remain in the canonical generated API and datastore values")
+      externalbody.getString("ja") shouldBe Some("通知本文")
+      externalbody.getString("en") shouldBe Some("Notification body")
+      externalreloaded.body.toI18nString.entries.toVector shouldBe Vector(
+        Locale.JAPANESE -> "通知本文",
+        Locale.ENGLISH -> "Notification body"
+      )
       reloaded.body.toI18nString.entries.toVector shouldBe Vector(
         Locale.JAPANESE -> "通知本文",
         Locale.ENGLISH -> "Notification body"
       )
 
-      And("the user-facing record selects text using the execution locale")
-      stored.getString("body") shouldBe Some("Notification body")
+      And("the API record preserves locale entries while effective display selects the execution locale")
+      val storedbody = stored.getRecord("body").getOrElse(
+        fail(s"stored API record must keep body as a locale map: $stored")
+      )
+      storedbody.getString("ja") shouldBe Some("通知本文")
+      storedbody.getString("en") shouldBe Some("Notification body")
+      _effective_body(stored) shouldBe Some("Notification body")
 
       And("the generated boundary rejects empty and overlong locale entries")
       val empty = I18nText(I18nString(NonEmptyVector.one(Locale.ENGLISH -> "")))
@@ -540,7 +556,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
       Then("only the current user's notification is visible")
       rows should have size 1
-      rows.head.getString("title") shouldBe Some("Mine")
+      _effective_title(rows.head) shouldBe Some("Mine")
       rows.head.getString("recipient_user_id") shouldBe Some(SecurityContext.Privilege.User.principalId.value)
     }
 
@@ -563,7 +579,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val rows = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
 
       Then("the matching shared notifications appear once without direct recipient ids")
-      rows.map(_.getString("title")).toSet shouldBe Set(Some("Broadcast"), Some("Multicast"))
+      rows.map(row => _effective_title(row)).toSet shouldBe Set(Some("Broadcast"), Some("Multicast"))
       rows.foreach { row =>
         row.getString("recipient_user_id") shouldBe empty
         row.getString("unread_marker") shouldBe Some("Unread")
@@ -614,8 +630,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       )))
 
       Then("read state is recorded, dismissed notifications are hidden by default, and can be included explicitly")
-      loaded.getString("title") shouldBe Some("Readable")
-      loaded.getString("body") shouldBe Some("Readable body")
+      _effective_title(loaded) shouldBe Some("Readable")
+      _effective_body(loaded) shouldBe Some("Readable body")
       loaded.getString("channel") shouldBe Some(channel)
       loaded.getString("status") shouldBe Some("Queued")
       loaded.getString("read_at") should not be empty
@@ -977,6 +993,12 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
   private def _rows(record: Record): Vector[Record] =
     record.getVector("data").getOrElse(Vector.empty).collect { case r: Record => r }
+
+  private def _effective_title(record: Record)(using context: ExecutionContext): Option[String] =
+    record.getAs[I18nTitle]("title").map(_.toI18nString.displayMessage(context.locale))
+
+  private def _effective_body(record: Record)(using context: ExecutionContext): Option[String] =
+    record.getAs[I18nText]("body").map(_.toI18nString.displayMessage(context.locale))
 
   private def _timestamp(
     record: Record,
