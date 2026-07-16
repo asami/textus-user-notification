@@ -61,12 +61,16 @@ local overrides.
 
 ## 配備フロー
 
-`textus-user-notification` を配布用 CAR として登録する場合は、release 版の
-version を `build.sbt` に設定する。現在の正式版は以下。
+公開済み stable は `0.1.1`。Phase 16 は生成sourceとcontractを意図的に
+変更するため、互換adapterを追加せず次のbreaking development versionを使う。
 
 ```scala
-version := "0.1.1"
+version := "0.6.0-SNAPSHOT"
 ```
+
+`build.sbt` と `project.yaml` の component version は同じ値にする。
+配布時はCAR publish workflowでrelease版へ変更し、生成される
+`component-descriptor.json` にも同じversionが入ることを検証する。
 
 Git に登録するコンポーネント情報は `project.yaml` で管理する。
 Git管理する Cozy operation defaults は `conf/cozy/config.yaml` に置き、
