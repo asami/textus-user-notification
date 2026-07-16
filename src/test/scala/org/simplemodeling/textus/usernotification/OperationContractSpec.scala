@@ -1,6 +1,8 @@
 package org.simplemodeling.textus.usernotification
 
 import org.goldenport.schema.{Multiplicity, WebValidationHints}
+import org.goldenport.protocol.{Property, Request}
+import org.goldenport.record.Record
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -72,6 +74,42 @@ final class OperationContractSpec extends AnyWordSpec with Matchers with GivenWh
       runtimebody.multiplicity shouldBe Multiplicity.One
       runtimebody.web.required shouldBe Some(true)
       runtimebody.web.validation shouldBe WebValidationHints(minLength = Some(1), maxLength = Some(8192))
+    }
+
+    "retain structured and nominal datatypes in automatic entity operation metadata" in {
+      Given("the automatic entity search operation generated from the Notification entity")
+
+      When("its runtime request metadata is inspected")
+      val parameters = UserNotificationComponent.EntityService.SearchNotificationOperation.
+        specification.request.parameters.map(parameter => parameter.name -> parameter).toMap
+
+      Then("record fields remain structured and classified fields keep their semantic datatypes")
+      parameters("audienceQuery").datatype.name shouldBe "record"
+      parameters("metadata").datatype.name shouldBe "record"
+      parameters("title").datatype.name shouldBe "I18nTitle"
+      parameters("priority").datatype.name shouldBe "UserNotificationPriority"
+
+      And("the optional search projection retains its multiplicity and canonical text constraints")
+      parameters("audienceQuery").multiplicity shouldBe Multiplicity.ZeroOne
+      parameters("metadata").multiplicity shouldBe Multiplicity.ZeroOne
+      parameters("title").web.required shouldBe Some(false)
+      parameters("title").web.validation shouldBe WebValidationHints(minLength = Some(1), maxLength = Some(256))
+
+      And("automatic request construction accepts structured input and rejects JSON text")
+      val structuredrequest = Request.of(
+        component = UserNotificationComponent.name,
+        service = "entity",
+        operation = "searchNotification",
+        properties = List(Property("audienceQuery", Record.data("role" -> "member"), None))
+      )
+      val stringrequest = Request.of(
+        component = UserNotificationComponent.name,
+        service = "entity",
+        operation = "searchNotification",
+        properties = List(Property("audienceQuery", "{\"role\":\"member\"}", None))
+      )
+      UserNotificationComponent.EntityService.SearchNotificationOperation.createOperationRequest(structuredrequest).isSuccess shouldBe true
+      UserNotificationComponent.EntityService.SearchNotificationOperation.createOperationRequest(stringrequest).isFaillure shouldBe true
     }
   }
 
