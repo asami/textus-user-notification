@@ -361,9 +361,9 @@ SearchNotificationPreferencesResult
 
 ### ATTRIBUTE
 
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
+| name  | type   | multiplicity | min-length | max-length |
+|-------+--------+--------------+------------+------------|
+| value | string | 1            | 1          | 512        |
 
 ## UserNotificationType
 
