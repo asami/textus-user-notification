@@ -480,9 +480,9 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "limit" -> "10"
       )))
       created should have size 1
-      val metadata = created.head.getString("metadataJson").orElse(created.head.getString("metadata_json")).getOrElse("")
-      metadata should include("notificationLocale")
-      metadata should include("notificationTimeZone")
+      val metadata = created.head.getRecord("metadata").getOrElse(fail(s"structured metadata is missing: ${created.head}"))
+      metadata.getString("notificationLocale") shouldBe Some("ja-JP")
+      metadata.getString("notificationTimeZone") shouldBe Some("Asia/Tokyo")
       _operation(
         component,
         "dismissNotification",
@@ -639,9 +639,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "Multicast",
         channel,
         "multicast",
-        audiencequeryjson = Some(s"""{"subjectId":"${SecurityContext.Privilege.User.principalId.value}"}""")
+        audiencequery = Some(Record.dataAuto("subjectId" -> SecurityContext.Privilege.User.principalId.value))
       )
-      _create_audience_notification(component, "Other multicast", channel, "multicast", audiencequeryjson = Some("""{"subjectId":"other"}"""))
+      _create_audience_notification(
+        component,
+        "Other multicast",
+        channel,
+        "multicast",
+        audiencequery = Some(Record.dataAuto("subjectId" -> "other"))
+      )
 
       When("the current user searches its visible notifications")
       val rows = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
@@ -1062,7 +1068,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     title: String,
     channel: String,
     audiencekind: String,
-    audiencequeryjson: Option[String] = None
+    audiencequery: Option[Record] = None
   )(using ExecutionContext): String = {
     val properties =
       Vector(
@@ -1072,8 +1078,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "title" -> title,
         "body" -> s"$title body",
         "status" -> "Queued"
-      ) ++ audiencequeryjson.map("audienceQueryJson" -> _)
-    _operation(component, "createNotification", properties*).TAKE match {
+      ) ++ audiencequery.map("audienceQuery" -> _)
+    _operation_any(component, "createNotification", properties*).TAKE match {
       case OperationResponse.Scalar(value) => value.toString
       case OperationResponse.RecordResponse(record) =>
         record.getString("id").getOrElse(fail(s"missing notification id: $record"))

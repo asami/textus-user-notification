@@ -365,14 +365,6 @@ SearchNotificationPreferencesResult
 |-------+--------+--------------|
 | value | string | 1            |
 
-## UserNotificationAudienceQueryJson
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
-
 ## UserNotificationType
 
 ### ATTRIBUTE
@@ -388,14 +380,6 @@ SearchNotificationPreferencesResult
 | name  | type   | multiplicity | min-length | max-length |
 |-------+--------+--------------+------------+------------|
 | value | string | 1            | 1          | 255        |
-
-## UserNotificationMetadataJson
-
-### ATTRIBUTE
-
-| name  | type   | multiplicity |
-|-------+--------+--------------|
-| value | string | 1            |
 
 ## UserNotificationDeliveryProvider
 
@@ -578,7 +562,7 @@ owned by `NotificationUserState` and is not part of this machine.
 | id              | entityid | 1            |
 | audienceKind    | UserNotificationAudienceKind | ?            |
 | recipientUserId | UserNotificationAccountSubjectId | ?            |
-| audienceQueryJson | UserNotificationAudienceQueryJson | ?            |
+| audienceQuery     | record   | ?            |
 | senderUserId    | UserNotificationAccountSubjectId | ?            |
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
@@ -588,7 +572,7 @@ owned by `NotificationUserState` and is not part of this machine.
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
 | actionUrl       | uri      | ?            |
-| metadataJson    | UserNotificationMetadataJson | ?            |
+| metadata        | record   | ?            |
 | createdAt       | instant  | ?            |
 | scheduledAt     | instant  | ?            |
 | sentAt          | instant  | ?            |
@@ -684,7 +668,7 @@ Command payload for creating a user notification.
 |-----------------+---------+--------------|
 | audienceKind    | UserNotificationAudienceKind | ?            |
 | recipientUserId | UserNotificationAccountSubjectId | ?            |
-| audienceQueryJson | UserNotificationAudienceQueryJson | ?            |
+| audienceQuery     | record   | ?            |
 | senderUserId    | UserNotificationAccountSubjectId | ?            |
 | notificationType| UserNotificationType | 1            |
 | channel         | UserNotificationChannel | 1            |
@@ -694,7 +678,7 @@ Command payload for creating a user notification.
 | status          | UserNotificationStatus | 1            |
 | dedupeKey       | UserNotificationDedupeKey | ?            |
 | actionUrl       | uri      | ?            |
-| metadataJson    | UserNotificationMetadataJson | ?            |
+| metadata        | record   | ?            |
 | createdAt       | instant | ?            |
 | scheduledAt     | instant | ?            |
 

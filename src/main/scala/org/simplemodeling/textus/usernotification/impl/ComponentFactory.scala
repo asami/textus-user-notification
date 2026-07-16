@@ -615,7 +615,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         case "broadcast" =>
           true
         case "multicast" =>
-          notification.audienceQueryJson.exists(x => _matches_audience_query(x.value, subject))
+          notification.audienceQuery.exists(_matches_audience_query(_, subject))
         case _ =>
           false
       }
@@ -653,11 +653,12 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         .getOrElse("direct")
 
     private def _matches_audience_query(
-      query: String,
+      query: Record,
       subject: SecuritySubject
-    ): Boolean = {
-      val fields = _parse_audience_query(query)
-      fields.nonEmpty && fields.forall { case (key, expected) =>
+    ): Boolean =
+      query.fields.nonEmpty && query.fields.forall { field =>
+        val key = field.key
+        val expectedvalues = _audience_query_values(field.value.single)
         val values =
           key match {
             case "subjectId" | "subject_id" | "principalId" | "principal_id" | "userAccountId" | "user_account_id" =>
@@ -669,34 +670,18 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
             case other =>
               subject.attributeValues(other)
           }
-        values.contains(expected)
+        expectedvalues.nonEmpty && expectedvalues.forall(values.contains)
       }
-    }
 
-    private def _parse_audience_query(query: String): Map[String, String] = {
-      val trimmed = query.trim
-      val body =
-        if (trimmed.startsWith("{") && trimmed.endsWith("}"))
-          trimmed.drop(1).dropRight(1)
-        else
-          trimmed
-      body
-        .split("[,&]")
-        .toVector
-        .flatMap { entry =>
-          entry.split("[:=]", 2).toVector match {
-            case Vector(k, v) =>
-              val key = _unquote(k.trim)
-              val value = _unquote(v.trim)
-              if (key.nonEmpty && value.nonEmpty) Some(key -> value) else None
-            case _ => None
-          }
-        }
-        .toMap
-    }
+    private def _audience_query_values(value: Any): Vector[String] =
+      value match {
+        case values: Vector[?] => values.flatMap(_audience_query_value)
+        case values: Seq[?] => values.toVector.flatMap(_audience_query_value)
+        case value => _audience_query_value(value).toVector
+      }
 
-    private def _unquote(value: String): String =
-      value.stripPrefix("\"").stripSuffix("\"").stripPrefix("'").stripSuffix("'")
+    private def _audience_query_value(value: Any): Option[String] =
+      Option(value).map(_.toString.trim).filter(_.nonEmpty)
 
     private def _canonical_id(id: EntityId): EntityId =
       id.copy(collection = NotificationQuery.collectionId)
@@ -735,7 +720,7 @@ final class UserNotificationPrimaryComponent extends UserNotificationComponent {
 final case class TextusUserNotificationPageContextProvider(
   component: UserNotificationPrimaryComponent
 ) extends WebPageContextProvider {
-  private val SUMMARY_QUERY_NAME = "notification.getNotificationSummary"
+  private val _summary_query_name = "notification.getNotificationSummary"
 
   override def providedKeys: Vector[String] =
     Vector(
@@ -748,7 +733,7 @@ final case class TextusUserNotificationPageContextProvider(
   override def queries(request: WebPageContextRequest): Vector[NamedQuery] =
     if (request.authenticated)
       Vector(NamedQuery(
-        SUMMARY_QUERY_NAME,
+        _summary_query_name,
         Request.of(
           component = UserNotificationComponent.name,
           service = "Notification",
@@ -766,7 +751,7 @@ final case class TextusUserNotificationPageContextProvider(
     request: WebPageContextRequest,
     response: CompositeQueryResponse
   )(using ctx: ExecutionContext): Consequence[WebPageContext] =
-    response.optionalRecord(SUMMARY_QUERY_NAME) match {
+    response.optionalRecord(_summary_query_name) match {
       case Some(record) =>
         val count = record.getInt("unconfirmedCount").orElse(record.getInt("unconfirmed_count")).getOrElse(0)
         Consequence.success(WebPageContext(Map(
@@ -912,29 +897,17 @@ final case class TextusUserNotificationProvider(
       Some("status" -> request.status),
       request.dedupeKey.map("dedupeKey" -> _),
       request.actionUrl.map("actionUrl" -> _),
-      Some("metadataJson" -> _metadata_json(request)),
+      Some("metadata" -> _metadata_record(request)),
       Some("createdAt" -> now.toString),
       None
     ).flatten.map { case (k, v) => Property(k, v, None) }.toList
 
-  private def _metadata_json(
+  private def _metadata_record(
     request: UserNotificationRequest
-  ): String = {
+  ): Record = {
     val fields = request.metadata ++ request.correlationId.map("correlationId" -> _)
-    fields.toVector.sortBy(_._1).map { case (k, v) =>
-      "\"" + _json_escape(k) + "\":\"" + _json_escape(v) + "\""
-    }.mkString("{", ",", "}")
+    Record.dataAuto(fields.toVector.sortBy(_._1)*)
   }
-
-  private def _json_escape(value: String): String =
-    value.flatMap {
-      case '"' => "\\\""
-      case '\\' => "\\\\"
-      case '\n' => "\\n"
-      case '\r' => "\\r"
-      case '\t' => "\\t"
-      case c => c.toString
-    }
 
   private def _notification_id(
     response: OperationResponse

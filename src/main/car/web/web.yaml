@@ -58,8 +58,14 @@ form:
       body:
         type: textarea
         required: true
-      metadataJson:
-        type: textarea
+      audienceQuery:
+        type: json
+        placeholder: '{"role":"member"}'
+        help: Structured audience match fields as a JSON object.
+      metadata:
+        type: json
+        placeholder: '{"source":"admin"}'
+        help: Structured notification metadata as a JSON object.
   textus-user-notification.notification.search-notifications:
     enabled: true
     successRedirect: /web/${component}/admin/entities/notification
