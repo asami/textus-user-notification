@@ -10,6 +10,8 @@ project:
     className: UserNotification
     displayName: Textus User Notification
     version: 0.6.0-SNAPSHOT
+    config:
+      textus.server.default-port: "18004"
   summary: User notification inbox and delivery component for Textus applications.
   summary_i18n:
     ja: Textus アプリケーション向けの利用者通知・配信コンポーネントです。
@@ -19,6 +21,29 @@ project:
       利用者通知、配信試行、通知設定、利用者別既読状態、通知一覧画面、
       バッジ概要、運用管理画面を再利用可能な CNCF コンポーネントとして提供します。
 
+build:
+  scalaVersion: "3.3.8"
+  dependencies:
+    compile:
+      - "org.typelevel::cats-core:2.7.0"
+      - "org.typelevel::cats-kernel-laws:2.7.0"
+      - "org.typelevel::cats-free:2.7.0"
+      - "org.typelevel::cats-effect:3.3.0"
+      - "org.typelevel::kittens:3.5.0"
+      - "org.typelevel::spire:0.18.0"
+      - "io.circe::circe-core:0.14.3"
+      - "io.circe::circe-generic:0.14.3"
+      - "io.circe::circe-parser:0.14.3"
+      - "org.goldenport::goldenport-cncf:0.5.1-SNAPSHOT"
+      - "org.simplemodeling::simplemodeling-model:0.2.0-SNAPSHOT"
+      - "org.goldenport:cncf-collaborator-api:0.1.0"
+    test:
+      - "com.novocode:junit-interface:0.11"
+      - "org.scalatest::scalatest:3.2.19"
+      - "org.typelevel::cats-testkit:2.7.0"
+      - "org.typelevel::discipline-core:1.3.0"
+      - "org.typelevel::discipline-scalatest:2.1.5"
+
 publication:
   source_manifest:
     enabled: false
@@ -27,6 +52,9 @@ packaging:
   kind: car
   car:
     source_dir: src/main/car
+    manifest_metadata:
+      boundedContext: user-notification
+      domain: notification
     runtime:
       cncf:
         minimum: "0.4.11"
