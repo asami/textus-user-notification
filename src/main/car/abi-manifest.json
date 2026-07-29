@@ -1,0 +1,20 @@
+{
+  "format": "cozy.car.abi-manifest.v1",
+  "car": {
+    "name": "textus-user-notification",
+    "version": "0.6.0-SNAPSHOT"
+  },
+  "abi": {
+    "version": 1,
+    "exports": {
+      "components": [
+        {
+          "name": "textus-user-notification"
+        }
+      ],
+      "operations": [],
+      "entities": []
+    },
+    "dependencies": []
+  }
+}

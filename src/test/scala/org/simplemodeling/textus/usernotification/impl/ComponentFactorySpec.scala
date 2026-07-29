@@ -254,8 +254,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("an assembled component and an execution context with a fixed clock")
       val component = _component()
       val now = Instant.parse("2026-07-28T09:30:00Z")
-      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
-        withScope(component.logic.executionContext().cncfCore.scope)
+      val fixedcontext = _with_clock(
+        component.logic.executionContext(),
+        Clock.fixed(now, ZoneOffset.UTC)
+      )
       given ExecutionContext = _with_privilege(fixedcontext, SecurityContext.Privilege.System)
       val channel = "email"
 
@@ -321,8 +323,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("an enabled preference whose quiet interval crosses midnight")
       val component = _component()
       val now = Instant.parse("2026-07-28T23:30:00Z")
-      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
-        withScope(component.logic.executionContext().cncfCore.scope)
+      val fixedcontext = _with_clock(
+        component.logic.executionContext(),
+        Clock.fixed(now, ZoneOffset.UTC)
+      )
       given ExecutionContext = _with_subject(fixedcontext, "quiet-hours-user")
       val configured = _preference_operation(
         component,
@@ -365,8 +369,10 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       Given("two enabled preferences using the remaining canonical interval shapes")
       val component = _component()
       val now = Instant.parse("2026-07-28T12:30:00Z")
-      val fixedcontext = ExecutionContext.create(Clock.fixed(now, ZoneOffset.UTC)).
-        withScope(component.logic.executionContext().cncfCore.scope)
+      val fixedcontext = _with_clock(
+        component.logic.executionContext(),
+        Clock.fixed(now, ZoneOffset.UTC)
+      )
       given ExecutionContext = _with_subject(fixedcontext, "quiet-hours-shapes-user")
       val sameday = _preference_operation(
         component,
@@ -1107,6 +1113,17 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     names: String*
   ): Option[String] =
     names.iterator.flatMap(record.getString).nextOption()
+
+  private def _with_clock(
+    context: ExecutionContext,
+    clock: Clock
+  ): ExecutionContext =
+    context match {
+      case value: ExecutionContext.Instance =>
+        value.copy(core = ExecutionContext.create(clock).core)
+      case _ =>
+        fail("assembled component must provide an ExecutionContext.Instance")
+    }
 
   private def _with_privilege(
     context: ExecutionContext,

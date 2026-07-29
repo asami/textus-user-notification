@@ -23,6 +23,7 @@ project:
 
 build:
   scalaVersion: "3.3.8"
+  cozyVersion: "0.3.1-SNAPSHOT"
   dependencies:
     compile:
       - "org.typelevel::cats-core:2.7.0"
@@ -34,7 +35,7 @@ build:
       - "io.circe::circe-core:0.14.3"
       - "io.circe::circe-generic:0.14.3"
       - "io.circe::circe-parser:0.14.3"
-      - "org.goldenport::goldenport-cncf:0.5.1-SNAPSHOT"
+      - "org.goldenport::goldenport-cncf:0.5.2-SNAPSHOT"
       - "org.simplemodeling::simplemodeling-model:0.2.0-SNAPSHOT"
       - "org.goldenport:cncf-collaborator-api:0.1.0"
     test:
@@ -63,6 +64,7 @@ packaging:
           - "0.4.11"
           - "0.4.12"
           - "0.5.1-SNAPSHOT"
+          - "0.5.2-SNAPSHOT"
 
 warehouse:
   repository_artifacts:

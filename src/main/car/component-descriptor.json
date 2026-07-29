@@ -1,0 +1,8 @@
+{
+  "name": "textus-user-notification",
+  "version": "0.6.0-SNAPSHOT",
+  "component": "textus-user-notification",
+  "config": {
+    "textus.server.default-port": "18005"
+  }
+}
