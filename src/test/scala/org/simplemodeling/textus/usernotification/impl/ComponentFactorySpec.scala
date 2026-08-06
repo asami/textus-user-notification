@@ -14,6 +14,7 @@ import org.goldenport.cncf.datastore.{DataStore, DataStoreSpace}
 import org.goldenport.cncf.entity.EntityStoreSpace
 import org.goldenport.cncf.http.WebPageContextRequest
 import org.goldenport.cncf.subsystem.Subsystem
+import org.goldenport.cncf.testutil.RuntimeBindingAdmissionFixture
 import org.goldenport.cncf.usernotification.UserNotificationRequest
 import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
@@ -932,10 +933,12 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       entitystore = Some(EntityStoreContext(entitystorespace))
     ))
     val bundlefactory = new ComponentFactory()
-    val subsystem = new Subsystem(
-      name = "user-notification-spec",
-      scopeContext = Some(scope),
-      configuration = ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
+    val subsystem = RuntimeBindingAdmissionFixture.admit(
+      new Subsystem(
+        name = "user-notification-spec",
+        scopeContext = Some(scope),
+        configuration = ResolvedConfiguration(Configuration.empty, ConfigurationTrace.empty)
+      )
     )
     val bundle = bundlefactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
     subsystem.add(bundle.participants)
@@ -1118,18 +1121,13 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     context: ExecutionContext,
     clock: Clock
   ): ExecutionContext =
-    context match {
-      case value: ExecutionContext.Instance =>
-        value.copy(core = ExecutionContext.create(clock).core)
-      case _ =>
-        fail("assembled component must provide an ExecutionContext.Instance")
-    }
+    RuntimeBindingAdmissionFixture.withClock(context, clock)
 
   private def _with_privilege(
     context: ExecutionContext,
     privilege: SecurityContext.Privilege
-  ): ExecutionContext = {
-    lazy val secured = ExecutionContext.withSecurityContext(
+  ): ExecutionContext =
+    RuntimeBindingAdmissionFixture.withSecurityContext(
       context,
       SecurityContext(
         principal = new org.goldenport.cncf.context.Principal {
@@ -1140,21 +1138,16 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         capabilities = privilege.capabilities,
         level = privilege.level,
         subjectKind = privilege.subjectKind
-      )
+      ),
+      "user-notification-component-factory-spec"
     )
-    lazy val rebound: ExecutionContext =
-      ExecutionContext.withRuntimeContext(secured, runtime)
-    lazy val runtime =
-      secured.runtime.withUnitOfWorkContext(rebound, "user-notification-component-factory-spec")
-    rebound
-  }
 
   private def _with_subject(
     context: ExecutionContext,
     subjectid: String
   ): ExecutionContext = {
     val privilege = SecurityContext.Privilege.User
-    lazy val secured = ExecutionContext.withSecurityContext(
+    RuntimeBindingAdmissionFixture.withSecurityContext(
       context,
       SecurityContext(
         principal = new org.goldenport.cncf.context.Principal {
@@ -1169,12 +1162,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         capabilities = privilege.capabilities,
         level = privilege.level,
         subjectKind = privilege.subjectKind
-      )
+      ),
+      "user-notification-component-factory-numeric-subject-spec"
     )
-    lazy val rebound: ExecutionContext =
-      ExecutionContext.withRuntimeContext(secured, runtime)
-    lazy val runtime =
-      secured.runtime.withUnitOfWorkContext(rebound, "user-notification-component-factory-numeric-subject-spec")
-    rebound
   }
 }

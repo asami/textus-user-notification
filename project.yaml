@@ -11,7 +11,7 @@ project:
     displayName: Textus User Notification
     version: 0.6.0-SNAPSHOT
     config:
-      textus.server.default-port: "18004"
+      textus.server.default-port: "18005"
   summary: User notification inbox and delivery component for Textus applications.
   summary_i18n:
     ja: Textus アプリケーション向けの利用者通知・配信コンポーネントです。
@@ -35,6 +35,7 @@ build:
       - "io.circe::circe-core:0.14.3"
       - "io.circe::circe-generic:0.14.3"
       - "io.circe::circe-parser:0.14.3"
+      - "org.goldenport::goldenport-core:0.4.3-SNAPSHOT"
       - "org.goldenport::goldenport-cncf:0.5.2-SNAPSHOT"
       - "org.simplemodeling::simplemodeling-model:0.2.0-SNAPSHOT"
       - "org.goldenport:cncf-collaborator-api:0.1.0"

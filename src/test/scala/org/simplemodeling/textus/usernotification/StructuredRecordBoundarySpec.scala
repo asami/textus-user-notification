@@ -2,7 +2,7 @@ package org.simplemodeling.textus.usernotification
 
 import java.util.Locale
 import org.goldenport.cncf.context.ExecutionContext
-import org.goldenport.context.I18nContext
+import org.goldenport.cncf.testutil.RuntimeBindingAdmissionFixture
 import org.goldenport.convert.ValueReader
 import org.goldenport.datatype.I18nText
 import org.goldenport.record.Record
@@ -14,7 +14,7 @@ import org.simplemodeling.textus.usernotification.value.CreateNotification
 
 /*
  * @since   Jul. 16, 2026
- * @version Jul. 16, 2026
+ * @version Aug.  6, 2026
  * @author  ASAMI, Tomoharu
  */
 final class StructuredRecordBoundarySpec extends AnyWordSpec with Matchers with GivenWhenThen {
@@ -101,18 +101,10 @@ final class StructuredRecordBoundarySpec extends AnyWordSpec with Matchers with 
       record.upsertSingle(key, value)
     }
 
-  private def _execution_context(allowedlocales: Set[Locale]): ExecutionContext = {
-    val base = ExecutionContext.create()
-    val i18n = I18nContext.Instant(base.i18n.core.copy(
-      locale = Some(Locale.JAPANESE),
-      allowedLocales = Some(allowedlocales)
-    ))
-    base match {
-      case instance: ExecutionContext.Instance =>
-        instance.copy(core = instance.core.copy(
-          i18n = i18n,
-          locale = Locale.JAPANESE
-        ))
-    }
-  }
+  private def _execution_context(allowedlocales: Set[Locale]): ExecutionContext =
+    RuntimeBindingAdmissionFixture.withLocalePolicy(
+      ExecutionContext.create(),
+      Locale.JAPANESE,
+      allowedlocales
+    )
 }
