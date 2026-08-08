@@ -1,13 +1,10 @@
 project:
-  name: textus-user-notification
+  namespace: org.simplemodeling.textus
+  id: UserNotification
   title: Textus User Notification Component
   path: components/textus/user-notification
   kind: car
-  organization: org.textus
-  scalaPackage: org.simplemodeling.textus.usernotification
   component:
-    name: textus-user-notification
-    className: UserNotification
     displayName: Textus User Notification
     version: 0.6.0-SNAPSHOT
     config:
@@ -23,7 +20,7 @@ project:
 
 build:
   scalaVersion: "3.3.8"
-  cozyVersion: "0.3.1-SNAPSHOT"
+  cozyVersion: "0.3.4-SNAPSHOT"
   dependencies:
     compile:
       - "org.typelevel::cats-core:2.7.0"
@@ -38,7 +35,7 @@ build:
       - "org.goldenport::goldenport-core:0.4.3-SNAPSHOT"
       - "org.goldenport::goldenport-cncf:0.5.2-SNAPSHOT"
       - "org.simplemodeling::simplemodeling-model:0.2.0-SNAPSHOT"
-      - "org.goldenport:cncf-collaborator-api:0.1.0"
+      - "org.goldenport:cncf-collaborator-api:0.2.0-SNAPSHOT"
     test:
       - "com.novocode:junit-interface:0.11"
       - "org.scalatest::scalatest:3.2.19"

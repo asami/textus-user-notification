@@ -1,7 +1,10 @@
 {
-  "name": "textus-user-notification",
-  "version": "0.6.0-SNAPSHOT",
-  "component": "textus-user-notification",
+  "schemaVersion": 3,
+  "component": {
+    "namespace": "org.simplemodeling.textus",
+    "id": "UserNotification",
+    "version": "0.6.0-SNAPSHOT"
+  },
   "config": {
     "textus.server.default-port": "18005"
   }

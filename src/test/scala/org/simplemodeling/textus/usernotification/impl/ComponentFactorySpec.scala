@@ -1,3 +1,8 @@
+/*
+ * @since   Aug.  8, 2026
+ * @version Aug.  8, 2026
+ * @author  ASAMI, Tomoharu
+ */
 package org.simplemodeling.textus.usernotification.impl
 
 import java.time.{Clock, Instant, ZoneOffset}
@@ -28,9 +33,18 @@ import org.simplemodeling.textus.usernotification.UserNotificationComponent
 import org.simplemodeling.textus.usernotification.value.{CreateNotification, CreateNotificationPreference, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationDeliveryResultStatus, UserNotificationPriority, UserNotificationStatus}
 
 final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
+  private def _metadata(example: String) = afterWord(
+    s"in spec:phase-56-component-identity-project-contract, example:$example, rules:CID07-R1, phase:56, slice:CID-07C"
+  )
+
+  private def _example(example: String, title: String)(body: => Any): Unit =
+    s"$example $title" must _metadata(example) {
+      title in body
+    }
+
   "org.simplemodeling.textus.usernotification.impl.ComponentFactory" should {
     "describe generated model contracts" which {
-    "expose audience, channel, and priority as closed generated powertypes" in {
+    _example("E1", "expose audience, channel, and priority as closed generated powertypes") {
       Given("the notification powertypes generated from CML")
 
       When("canonical and unknown external values are resolved")
@@ -53,7 +67,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       _create_notification_input("direct", "in_app", "critical").isFaillure shouldBe true
     }
 
-    "expose notification lifecycle and delivery outcomes as separate generated contracts" in {
+    _example("E2", "expose notification lifecycle and delivery outcomes as separate generated contracts") {
       Given("the notification lifecycle states, delivery outcomes, and state-machine metadata generated from CML")
       val component = new UserNotificationComponent()
 
@@ -101,7 +115,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
     "execute notification component workflows" which {
 
-    "create the primary user notification component" in {
+    _example("E3", "create the primary user notification component") {
       Given("a UserNotification bundle factory and subsystem")
       val bundlefactory = new ComponentFactory()
       val subsystem = new Subsystem(
@@ -113,12 +127,13 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val bundle = bundlefactory.create(ComponentCreate(subsystem, ComponentOrigin.Main))
 
       Then("the bundle contains only the primary UserNotification component")
-      bundle.primary.name shouldBe "UserNotification"
+      bundle.primary.name shouldBe "org.simplemodeling.textus.UserNotification"
       bundle.componentlets shouldBe Vector.empty
-      bundle.participants.map(_.name) shouldBe Vector("UserNotification")
+      bundle.participants.map(_.name) shouldBe
+        Vector("org.simplemodeling.textus.UserNotification")
     }
 
-    "expose a CNCF user notification provider that creates notification records" in {
+    _example("E4", "expose a CNCF user notification provider that creates notification records") {
       Given("an assembled UserNotification component")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -144,7 +159,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       result.toOption.flatMap(_.notificationId) should not be empty
     }
 
-    "enforce notification lifecycle transitions at the entity update boundary" in {
+    _example("E5", "enforce notification lifecycle transitions at the entity update boundary") {
       Given("a queued notification managed by the generated lifecycle state machine")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -162,7 +177,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       rejected shouldBe a[Consequence.Failure[_]]
     }
 
-    "store relative and absolute action references as generated URI values" in {
+    _example("E6", "store relative and absolute action references as generated URI values") {
       Given("a UserNotification component and URI-shaped action references")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -189,7 +204,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       malformedinput.isFaillure shouldBe true
     }
 
-    "preserve locale-aware notification body text through the generated and datastore boundaries" in {
+    _example("E7", "preserve locale-aware notification body text through the generated and datastore boundaries") {
       Given("a notification body with Japanese and English locale entries")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -251,7 +266,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       _create_notification_input("direct", "in_app", "normal", body = overlong).isFaillure shouldBe true
     }
 
-    "use the execution clock for persisted notification lifecycle timestamps" in {
+    _example("E8", "use the execution clock for persisted notification lifecycle timestamps") {
       Given("an assembled component and an execution context with a fixed clock")
       val component = _component()
       val now = Instant.parse("2026-07-28T09:30:00Z")
@@ -279,7 +294,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       _timestamp(dismissed, "dismissed_at", "dismissedAt") shouldBe Some(now.toString)
     }
 
-    "honor a manager-authored disabled preference for another subject" in {
+    _example("E9", "honor a manager-authored disabled preference for another subject") {
       Given("a system-authorized preference for a disabled recipient channel")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
@@ -320,7 +335,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       suppressed.toOption.flatMap(_.attributes.get("disposition")) shouldBe Some("terminal")
     }
 
-    "parse quiet hours as local times and defer delivery across midnight" in {
+    _example("E10", "parse quiet hours as local times and defer delivery across midnight") {
       Given("an enabled preference whose quiet interval crosses midnight")
       val component = _component()
       val now = Instant.parse("2026-07-28T23:30:00Z")
@@ -366,7 +381,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       )).isFaillure shouldBe true
     }
 
-    "apply same-day quiet hours and treat equal endpoints as no quiet interval" in {
+    _example("E11", "apply same-day quiet hours and treat equal endpoints as no quiet interval") {
       Given("two enabled preferences using the remaining canonical interval shapes")
       val component = _component()
       val now = Instant.parse("2026-07-28T12:30:00Z")
@@ -424,7 +439,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       accepted.toOption.flatMap(_.attributes.get("retryAt")) shouldBe None
     }
 
-    "upsert one preference per subject, notification type, and channel" in {
+    _example("E12", "upsert one preference per subject, notification type, and channel") {
       Given("an authenticated user and two writes for the same preference identity")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -497,7 +512,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       ).isSuccess shouldBe true
     }
 
-    "converge concurrent preference writes on one persistent identity" in {
+    _example("E13", "converge concurrent preference writes on one persistent identity") {
       Given("one component and concurrent writes for the same preference identity")
       val component = _component()
       val currentuserid = SecurityContext.Privilege.User.principalId.value
@@ -542,7 +557,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       preferences should have size 1
     }
 
-    "reject ordinary-user access to another subject's preferences" in {
+    _example("E14", "reject ordinary-user access to another subject's preferences") {
       Given("an authenticated ordinary user")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -567,7 +582,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       search.isSuccess shouldBe false
     }
 
-    "summarize unconfirmed notifications for the authenticated recipient only" in {
+    _example("E15", "summarize unconfirmed notifications for the authenticated recipient only") {
       Given("notifications for the authenticated subject and another recipient")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -603,7 +618,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       record.getInt("unconfirmedCount") shouldBe Some(1)
     }
 
-    "reject anonymous notification summary access" in {
+    _example("E16", "reject anonymous notification summary access") {
       Given("an anonymous execution context")
       val component = _component()
       given ExecutionContext = ExecutionContext.test(SecurityContext.Privilege.Anonymous)
@@ -615,7 +630,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       result.isSuccess shouldBe false
     }
 
-    "search current-user notifications and hide other recipients" in {
+    _example("E17", "search current-user notifications and hide other recipients") {
       Given("one notification for the current user and one for another recipient")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -635,7 +650,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       rows.head.getString("recipient_user_id") shouldBe Some(SecurityContext.Privilege.User.principalId.value)
     }
 
-    "show broadcast and multicast notifications without duplicating notification bodies" in {
+    _example("E18", "show broadcast and multicast notifications without duplicating notification bodies") {
       Given("broadcast, matching multicast, and unrelated multicast notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -667,7 +682,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       }
     }
 
-    "return an empty current-user notification result when no notifications exist" in {
+    _example("E19", "return an empty current-user notification result when no notifications exist") {
       Given("an authenticated user with no notifications on a channel")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -687,7 +702,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       record.getString("all_filter_class") shouldBe empty
     }
 
-    "load, mark read, and dismiss only current-user notifications" in {
+    _example("E20", "load, mark read, and dismiss only current-user notifications") {
       Given("an authenticated user with one visible notification")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -725,7 +740,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       included should have size 1
     }
 
-    "update notification state owned by a numeric-leading account subject" in {
+    _example("E21", "update notification state owned by a numeric-leading account subject") {
       Given("an authenticated account subject whose stable id starts with a digit")
       val component = _component()
       val subjectid = "7hjjxQeJzVkVImNOpTs8o"
@@ -742,7 +757,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       second.getString("read_state_read_at") shouldBe first.getString("read_state_read_at")
     }
 
-    "mark all current-user notifications read" in {
+    _example("E22", "mark all current-user notifications read") {
       Given("an authenticated user with direct and broadcast unread notifications")
       val component = _component()
       given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.User)
@@ -788,7 +803,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
     "publish notification web surfaces" which {
 
-    "publish a standalone notifications web app contract" in {
+    _example("E23", "publish a standalone notifications web app contract") {
       Given("the packaged UserNotification web descriptor and templates")
       val webdescriptor = scala.io.Source.fromFile("src/main/car/web/web.yaml", "UTF-8").mkString
       val layout = scala.io.Source.fromFile("src/main/web/WEB-INF/layouts/notifications.html", "UTF-8").mkString
@@ -800,6 +815,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val appdetail = scala.io.Source.fromFile("src/main/web/notifications/notification__success.html", "UTF-8").mkString
       val forbidden = scala.io.Source.fromFile("src/main/web/notifications/__403.html", "UTF-8").mkString
       val adminpage = scala.io.Source.fromFile("src/main/web/admin/notifications.html", "UTF-8").mkString
+      val manual = scala.io.Source.fromFile("src/main/car/manual/index.md", "UTF-8").mkString
+      val userguide = scala.io.Source.fromFile("src/main/car/manual/user-guide.md", "UTF-8").mkString
 
       When("the standalone web application contract is inspected")
 
@@ -810,7 +827,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       webdescriptor should include ("composition: article")
       webdescriptor should include ("routes:")
       webdescriptor should include ("path: /web/notifications")
-      webdescriptor should include ("component: textus-user-notification")
+      webdescriptor should include ("component: org.simplemodeling.textus.UserNotification")
       webdescriptor should include ("search-my-notifications: protected")
       webdescriptor should include ("authorization:")
       webdescriptor should include ("textus-user-notification.notification.search-my-notifications:")
@@ -830,7 +847,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       layout should include ("${content}")
       layout should include ("${partial.navigation}")
       index should include ("<textus:operation-result")
-      index should include ("""component="textus-user-notification"""")
+      index should include ("""component="org.simplemodeling.textus.UserNotification"""")
       index should include ("""operation="search-my-notifications"""")
       index should include ("""debug-label="Notifications list"""")
       index should include ("""textus.form.page="notifications"""")
@@ -841,6 +858,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       index should not include ("notificationType")
       index should not include ("notification-channel")
       appindex should include ("<textus:operation-result")
+      appindex should include ("""component="org.simplemodeling.textus.UserNotification"""")
       appindex should include ("""operation="search-my-notifications"""")
       appindex should include ("""debug-label="Notifications list"""")
       appindex should include ("""textus.form.page="notifications"""")
@@ -890,9 +908,17 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       adminpage should include ("/web/textus-user-notification/admin/entities/notification_user_state")
       adminpage should include ("""method="get"""")
       adminpage should include ("Filter notifications")
+      manual should include ("cncf command meta.help org.simplemodeling.textus.UserNotification --format yaml")
+      manual should include ("/help/org.simplemodeling.textus.UserNotification")
+      manual should include ("/man/org.simplemodeling.textus.UserNotification")
+      manual should include ("/help/textus-user-notification")
+      manual should include ("/man/textus-user-notification")
+      userguide should include ("cncf command meta.help org.simplemodeling.textus.UserNotification --format yaml")
+      userguide should include ("/man/org.simplemodeling.textus.UserNotification")
+      userguide should include ("/man/textus-user-notification")
     }
 
-    "request notification badge context for an authenticated standalone subject without a session cookie" in {
+    _example("E24", "request notification badge context for an authenticated standalone subject without a session cookie") {
       Given("an authenticated page context backed by the stable local subject")
       val component = _component()
       val provider = TextusUserNotificationPageContextProvider(component)

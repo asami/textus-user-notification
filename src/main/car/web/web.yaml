@@ -19,7 +19,7 @@ pages:
 routes:
   - path: /web/notifications
     target:
-      component: textus-user-notification
+      component: org.simplemodeling.textus.UserNotification
       app: notifications
 
 expose:
@@ -112,7 +112,7 @@ admin:
       href: /web/textus-user-notification/admin/notifications
       description: Manage notification records, delivery attempts, preferences, and user state.
       permission: admin.entity.read
-      component: textus-user-notification
+      component: org.simplemodeling.textus.UserNotification
       audience: application
   entity.notification:
     totalCount: optional

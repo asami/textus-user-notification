@@ -1,7 +1,8 @@
 {
-  "format": "cozy.car.abi-manifest.v1",
-  "car": {
-    "name": "textus-user-notification",
+  "format": "cozy.car.abi-manifest.v2",
+  "component": {
+    "namespace": "org.simplemodeling.textus",
+    "id": "UserNotification",
     "version": "0.6.0-SNAPSHOT"
   },
   "abi": {
@@ -9,7 +10,8 @@
     "exports": {
       "components": [
         {
-          "name": "textus-user-notification"
+          "namespace": "org.simplemodeling.textus",
+          "id": "UserNotification"
         }
       ],
       "operations": [],

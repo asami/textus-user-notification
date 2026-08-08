@@ -1,13 +1,18 @@
 import org.goldenport.cozy.CozyPlugin.autoImport._
+import org.goldenport.cozy.CozyProjectIdentityEvidence
 import sbt.Keys.*
+
+lazy val projectIdentityEvidence = settingKey[CozyProjectIdentityEvidence]("Admitted project.yaml component identity evidence")
 
 lazy val root = project
   .in(file("."))
   .enablePlugins(org.goldenport.cozy.CozyPlugin)
   .settings(
-    organization := UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "project.organization"),
-    name := UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "project.name"),
-    version := UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "project.component.version"),
+    projectIdentityEvidence := UserNotificationProjectYamlBuild.admitted(cozyProjectMetadata.value, scalaBinaryVersion.value),
+    organization := UserNotificationProjectYamlBuild.organization(projectIdentityEvidence.value),
+    moduleName := UserNotificationProjectYamlBuild.moduleName(projectIdentityEvidence.value),
+    name := moduleName.value,
+    version := UserNotificationProjectYamlBuild.version(projectIdentityEvidence.value),
     scalaVersion := UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "build.scalaVersion"),
 
     resolvers += Resolver.defaultLocal,
@@ -33,8 +38,9 @@ lazy val root = project
       "generation.versions.cncf-collaborator-api" ->
         UserNotificationProjectYamlBuild.dependencyVersion(cozyProjectMetadata.value, "org.goldenport", "cncf-collaborator-api")
     ),
+    cozyCarName := UserNotificationProjectYamlBuild.carBaseName(projectIdentityEvidence.value),
     cozyManifestMetadata ++=
       cozyProjectMetadata.value.mapUnder("packaging.car.manifest_metadata") ++
-        Map("component" -> UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "project.component.name")),
+        UserNotificationProjectYamlBuild.manifestMetadata(projectIdentityEvidence.value),
     versionScheme := Some("early-semver")
   )

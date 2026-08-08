@@ -37,8 +37,10 @@ Verify the in-app path before enabling an external delivery provider:
    updated.
 
 Discover the exact transport contract with
-`cncf command meta.help textus-user-notification --format yaml` and
-`/openapi.json`. This guide is served at `/man/textus-user-notification`.
+`cncf command meta.help org.simplemodeling.textus.UserNotification --format yaml`
+and `/openapi.json`. This guide is served canonically at
+`/man/org.simplemodeling.textus.UserNotification`; the legacy
+`/man/textus-user-notification` path remains a compatibility alias.
 
 ## Create a Notification
 

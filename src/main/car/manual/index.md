@@ -174,11 +174,14 @@ those decisions.
 
 Use the standard runtime surfaces after assembly startup:
 
-- `cncf command meta.help textus-user-notification --format yaml`;
-- `/help/textus-user-notification`;
-- `/man/textus-user-notification`;
+- `cncf command meta.help org.simplemodeling.textus.UserNotification --format yaml`;
+- `/help/org.simplemodeling.textus.UserNotification`;
+- `/man/org.simplemodeling.textus.UserNotification`;
 - `/openapi.json`;
 - `/mcp` when MCP is enabled.
+
+The legacy `/help/textus-user-notification` and
+`/man/textus-user-notification` paths remain compatibility aliases.
 
 Pin the CAR version in the assembly. Operation payloads and generated automatic
 REST routes follow the packaged CML and may change between incompatible CAR
