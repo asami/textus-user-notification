@@ -1,6 +1,6 @@
 /*
  * @since   Aug.  8, 2026
- * @version Aug.  8, 2026
+ * @version Aug. 11, 2026
  * @author  ASAMI, Tomoharu
  */
 package org.simplemodeling.textus.usernotification.impl
@@ -20,6 +20,7 @@ import org.goldenport.cncf.entity.EntityStoreSpace
 import org.goldenport.cncf.http.WebPageContextRequest
 import org.goldenport.cncf.subsystem.Subsystem
 import org.goldenport.cncf.testutil.RuntimeBindingAdmissionFixture
+import org.goldenport.cncf.testutil.ExecutionContextTestFixture
 import org.goldenport.cncf.usernotification.UserNotificationRequest
 import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
@@ -1147,13 +1148,13 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     context: ExecutionContext,
     clock: Clock
   ): ExecutionContext =
-    RuntimeBindingAdmissionFixture.withClock(context, clock)
+    ExecutionContextTestFixture.withClock(context, clock)
 
   private def _with_privilege(
     context: ExecutionContext,
     privilege: SecurityContext.Privilege
   ): ExecutionContext =
-    RuntimeBindingAdmissionFixture.withSecurityContext(
+    ExecutionContextTestFixture.withSecurityContext(
       context,
       SecurityContext(
         principal = new org.goldenport.cncf.context.Principal {
@@ -1173,7 +1174,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     subjectid: String
   ): ExecutionContext = {
     val privilege = SecurityContext.Privilege.User
-    RuntimeBindingAdmissionFixture.withSecurityContext(
+    ExecutionContextTestFixture.withSecurityContext(
       context,
       SecurityContext(
         principal = new org.goldenport.cncf.context.Principal {
