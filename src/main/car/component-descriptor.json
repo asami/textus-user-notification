@@ -3,7 +3,7 @@
   "component": {
     "namespace": "org.simplemodeling.textus",
     "id": "UserNotification",
-    "version": "0.6.1-SNAPSHOT"
+    "version": "0.6.1"
   },
   "config": {
     "textus.server.default-port": "18005"

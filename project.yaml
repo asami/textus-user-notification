@@ -10,7 +10,7 @@ project:
     name: UserNotification
     className: UserNotificationComponent
     displayName: Textus User Notification
-    version: 0.6.1-SNAPSHOT
+    version: 0.6.1
     config:
       textus.server.default-port: "18005"
   summary: User notification inbox and delivery component for Textus applications.

@@ -61,7 +61,7 @@ local overrides.
 
 ## 配備フロー
 
-公開済み stable は `0.6.0`。開発中の `0.6.1-SNAPSHOT` は、CNCF 0.5.11、
+リリース `0.6.1` は、CNCF 0.5.11、
 SimpleModeling Model 0.2.3、Cozy 0.3.9、Scala 3.3.8 を使う。Cozy 0.3.9 の
 生成経路は公開済み SimpleModeler 1.1.32 を使用する。
 
