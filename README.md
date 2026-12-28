@@ -17,7 +17,7 @@ sbt --batch compile
 sbt --batch test
 ```
 
-`sbt compile` delegates model generation to `cozy` and writes generated Scala sources under `target/scala-3.3.7/src_managed`.
+`sbt compile` delegates model generation to `cozy` and writes generated Scala sources under `target/scala-3.3.8/src_managed`.
 
 ## Development Server
 
@@ -61,16 +61,37 @@ local overrides.
 
 ## 配備フロー
 
-公開済み stable は `0.1.1`。Phase 16 は生成sourceとcontractを意図的に
-変更するため、互換adapterを追加せず次のbreaking development versionを使う。
+公開済み stable は `0.6.0`。開発中の `0.6.1-SNAPSHOT` は、CNCF 0.5.11、
+SimpleModeling Model 0.2.3、Cozy 0.3.9、Scala 3.3.8 を使う。Cozy 0.3.9 の
+生成経路は公開済み SimpleModeler 1.1.32 を使用する。
 
-```scala
-version := "0.6.0-SNAPSHOT"
+### 旧 SQLite データの移行
+
+同じ環境で取得した通知 0.6.0 と User Account の SQLite スナップショットを使う。
+User Account の正規 ID を読み取り専用で読み、旧行の所有者・作成者・通知先または
+既読アカウントと一致したときだけ、移行先に認証元付きの所有者参照を保存する。
+旧所有者表記が複数のアカウントに対応する場合や記録が一致しない場合は、照合できなかった
+件数を出す。移行は別ファイルへ書き、通知・設定・既読の ID と既読時刻を引き継ぐ。
+
+`--authentication-binding` には移行先サブシステムで実際に選択される User Account の
+認証バインディング名を指定する。
+
+```bash
+sbt --batch \
+  'Test / runMain org.simplemodeling.textus.usernotification.UserNotificationDatabaseUpgrade legacy.db upgraded.db --user-accounts user-account-snapshot.db --authentication-binding textus-user-account'
 ```
 
-`build.sbt` と `project.yaml` の component version は同じ値にする。
-配布時はCAR publish workflowでrelease版へ変更し、生成される
-`component-descriptor.json` にも同じversionが入ることを検証する。
+スタンドアロンでは通知DBの元ファイルと移行先の2引数を指定する。
+マルチユーザーの移行先では通知と既読状態のコレクションを SQLite の厳密な所有者参照に設定する。
+
+```yaml
+textus.component.org.simplemodeling.textus.user-notification.datastore.sqlite.exact-owner-collections: "entity:major.minor.notification,entity:major.minor.notification_user_state"
+```
+
+### CAR の構成と配備
+
+`build.sbt` は `project.yaml` のコンポーネント版を参照する。配布時は CAR の
+`component-descriptor.json` と ABI マニフェストにも同じ版が入ることを確認する。
 
 Git に登録するコンポーネント情報は `project.yaml` で管理する。
 Git管理する Cozy operation defaults は `conf/cozy/config.yaml` に置き、
@@ -125,7 +146,7 @@ sbt cozyIndexWarehouse
 以下の形で配置する。
 
 ```text
-/Users/asami/src/maven-repository/repository/car/textus-user-notification/<version>/textus-user-notification-<version>.car
+/Users/asami/src/maven-repository/repository/car/org/simplemodeling/textus/textus-user-notification/<version>/textus-user-notification-<version>.car
 ```
 
 CAR はデフォルトで依存ライブラリを同梱しない。`textus-user-notification`

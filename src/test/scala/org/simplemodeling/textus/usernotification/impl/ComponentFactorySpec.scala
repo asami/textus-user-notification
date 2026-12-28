@@ -1,10 +1,11 @@
 /*
  * @since   Aug.  8, 2026
- * @version Aug. 11, 2026
+ * @version Dec. 28, 2026
  * @author  ASAMI, Tomoharu
  */
 package org.simplemodeling.textus.usernotification.impl
 
+import java.nio.file.{Files, Path}
 import java.time.{Clock, Instant, ZoneOffset}
 import java.util.Locale
 
@@ -13,24 +14,36 @@ import scala.concurrent.{Await, Future}
 import scala.concurrent.duration.*
 
 import org.goldenport.Consequence
-import org.goldenport.cncf.component.{ComponentCreate, ComponentOrigin}
-import org.goldenport.cncf.context.{DataStoreContext, EntityStoreContext, ExecutionContext, ScopeContext, ScopeKind, SecurityContext}
+import org.goldenport.cncf.component.{Component, ComponentCreate, ComponentId, ComponentInit, ComponentInstanceId, ComponentOrigin}
+import org.goldenport.cncf.context.{DataStoreContext, EntityStoreContext, ExecutionContext, PrincipalId, RuntimeContext, ScopeContext, ScopeKind, SecurityContext, SessionContext}
 import org.goldenport.cncf.datastore.{DataStore, DataStoreSpace}
+import org.goldenport.cncf.datastore.sql.SqlDataStore
 import org.goldenport.cncf.entity.EntityStoreSpace
 import org.goldenport.cncf.http.WebPageContextRequest
-import org.goldenport.cncf.subsystem.Subsystem
+import org.goldenport.cncf.security.{AuthenticationProvider, AuthenticationRequest, AuthenticationResult, IngressSecurityResolver, SecuritySubject}
+import org.goldenport.cncf.subsystem.{
+  GenericSubsystemAuthenticationBinding,
+  GenericSubsystemAuthenticationProviderBinding,
+  GenericSubsystemComponentBinding,
+  GenericSubsystemDescriptor,
+  GenericSubsystemSecurityBinding,
+  Subsystem,
+  SubsystemUserMode
+}
 import org.goldenport.cncf.testutil.RuntimeBindingAdmissionFixture
 import org.goldenport.cncf.testutil.ExecutionContextTestFixture
 import org.goldenport.cncf.usernotification.UserNotificationRequest
-import org.goldenport.protocol.{Property, Request}
+import org.goldenport.protocol.{Property, Protocol, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
-import org.goldenport.configuration.{Configuration, ConfigurationTrace, ResolvedConfiguration}
+import org.goldenport.record.io.RecordEncoder
+import org.goldenport.configuration.{Configuration, ConfigurationTrace, ConfigurationValue, ResolvedConfiguration}
 import org.goldenport.datatype.{I18nString, I18nText, I18nTitle}
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
+import org.simplemodeling.textus.usernotification.entity.query.Notification as NotificationQuery
 import org.simplemodeling.textus.usernotification.value.{CreateNotification, CreateNotificationPreference, UserNotificationAudienceKind, UserNotificationChannel, UserNotificationDeliveryResultStatus, UserNotificationPriority, UserNotificationStatus}
 
 final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhenThen {
@@ -276,6 +289,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         Clock.fixed(now, ZoneOffset.UTC)
       )
       given ExecutionContext = _with_privilege(fixedcontext, SecurityContext.Privilege.System)
+      val later = now.plusSeconds(60)
+      val latercontext = _with_clock(summon[ExecutionContext], Clock.fixed(later, ZoneOffset.UTC))
       val channel = "email"
 
       When("the provider creates and the operation lifecycle updates a notification")
@@ -287,12 +302,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
         "channel" -> channel
       ))).headOption.getOrElse(fail("missing created notification"))
       val read = _record(_operation(component, "markNotificationRead", "id" -> id))
-      val dismissed = _record(_operation(component, "dismissNotification", "id" -> id))
+      val dismissed = _record(_operation(component, "dismissNotification", "id" -> id)(using latercontext))
 
-      Then("created, read, and dismissed timestamps all come from the injected execution clock")
-      _timestamp(created, "created_at", "createdAt") shouldBe Some(now.toString)
-      _timestamp(read, "read_at", "readAt") shouldBe Some(now.toString)
-      _timestamp(dismissed, "dismissed_at", "dismissedAt") shouldBe Some(now.toString)
+      Then("creation and reading use the first clock and dismissal preserves their times")
+      created.getString("createdAt") shouldBe Some(now.toString)
+      created.getString("updatedAt") shouldBe Some(now.toString)
+      read.getString("read_at") shouldBe Some(now.toString)
+      dismissed.getString("createdAt") shouldBe Some(now.toString)
+      dismissed.getString("read_at") shouldBe Some(now.toString)
+      dismissed.getString("dismissed_at") shouldBe Some(later.toString)
     }
 
     _example("E9", "honor a manager-authored disabled preference for another subject") {
@@ -649,6 +667,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       rows should have size 1
       _effective_title(rows.head) shouldBe Some("Mine")
       rows.head.getString("recipient_user_id") shouldBe Some(SecurityContext.Privilege.User.principalId.value)
+      val json = RecordEncoder.jsonC(RuntimeContext.Context.default.transformRecord(record))
+      withClue(json) { json.isSuccess shouldBe true }
     }
 
     _example("E18", "show broadcast and multicast notifications without duplicating notification bodies") {
@@ -693,14 +713,12 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       val record = _record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel))
 
       Then("the result reports an empty unread view")
+      _expect_canonical_response_keys(record, "data", "totalCount", "unreadCount", "view_mode", "offset", "limit", "fetchedCount")
       _rows(record) shouldBe empty
-      record.getInt("fetchedCount").orElse(record.getInt("fetched_count")) shouldBe Some(0)
-      record.getInt("unreadCount").orElse(record.getInt("unread_count")) shouldBe Some(0)
+      record.getInt("totalCount") shouldBe Some(0)
+      record.getInt("fetchedCount") shouldBe Some(0)
+      record.getInt("unreadCount") shouldBe Some(0)
       record.getString("view_mode") shouldBe Some("unread")
-      record.getBoolean("can_mark_all_read").orElse(record.getBoolean("canMarkAllRead")) shouldBe empty
-      record.getString("mark_all_read_disabled") shouldBe empty
-      record.getString("unread_filter_class") shouldBe empty
-      record.getString("all_filter_class") shouldBe empty
     }
 
     _example("E20", "load, mark read, and dismiss only current-user notifications") {
@@ -735,6 +753,8 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       loaded.getString("read_state_read_at") should not be empty
       read.getString("read_at") should not be empty
       read.getString("read_state_read_at") should not be empty
+      val json = RecordEncoder.jsonC(RuntimeContext.Context.default.transformRecord(read))
+      withClue(json) { json.isSuccess shouldBe true }
       dismissed.getString("dismissed_at") should not be empty
       dismissed.getString("dismissed_state_dismissed_at") should not be empty
       hidden shouldBe empty
@@ -742,20 +762,50 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
     }
 
     _example("E21", "update notification state owned by a numeric-leading account subject") {
-      Given("an authenticated account subject whose stable id starts with a digit")
-      val component = _component()
+      Given("an exact-owner SQLite store and two provider-authenticated accounts, one whose stable id starts with a digit")
       val subjectid = "7hjjxQeJzVkVImNOpTs8o"
-      given ExecutionContext = _with_subject(component.logic.executionContext(), subjectid)
-      val channel = "push"
-      val id = _create_notification(component, subjectid, "Numeric subject", channel)
+      val othersubjectid = "other-notification-user"
+      val ownertoken = "e21-owner-token"
+      val othertoken = "e21-other-token"
+      val accounts = Map(ownertoken -> subjectid, othertoken -> othersubjectid)
+      _with_exact_owner_component(accounts) { (component, subsystem) =>
+        val base = component.logic.executionContext()
+        val profile = subsystem.executionProfileC.TAKE
+        val firstclock = Clock.fixed(Instant.parse("2026-08-08T00:00:00Z"), ZoneOffset.UTC)
+        val secondclock = Clock.offset(firstclock, java.time.Duration.ofSeconds(1))
+        given ExecutionContext = IngressSecurityResolver.resolve(
+          profile, _with_clock(base, firstclock), Map("access_token" -> ownertoken)
+        ).TAKE.executionContext
+        val othercontext = IngressSecurityResolver.resolve(
+          profile, base, Map("access_token" -> othertoken)
+        ).TAKE.executionContext
+        val owner = SecuritySubject.current
+        val other = SecuritySubject.current(using othercontext)
+        owner.isProviderAuthenticated shouldBe true
+        owner.subjectId shouldBe subjectid
+        other.isProviderAuthenticated shouldBe true
+        other.subjectId shouldBe othersubjectid
+        val id = _create_notification(component, subjectid, "Numeric subject", "push")
 
-      When("the account subject opens the notification twice")
-      val first = _record(_operation(component, "getMyNotification", "id" -> id))
-      val second = _record(_operation(component, "getMyNotification", "id" -> id))
+        When("another authenticated account tries to open or mark the notification read")
+        val otherload = _operation(component, "getMyNotification", "id" -> id)(using othercontext)
+        val otherread = _operation(component, "markNotificationRead", "id" -> id)(using othercontext)
 
-      Then("the same subject remains the owner of its persisted read state")
-      first.getString("read_state_read_at") should not be empty
-      second.getString("read_state_read_at") shouldBe first.getString("read_state_read_at")
+        Then("neither operation grants access to the owner's notification")
+        otherload.isFaillure shouldBe true
+        otherread.isFaillure shouldBe true
+
+        When("the owner opens the notification and opens it again at a later time")
+        val first = _record(_operation(component, "getMyNotification", "id" -> id))
+        val repeatcontext = IngressSecurityResolver.resolve(
+          profile, _with_clock(base, secondclock), Map("access_token" -> ownertoken)
+        ).TAKE.executionContext
+        val second = _record(_operation(component, "getMyNotification", "id" -> id)(using repeatcontext))
+
+        Then("the owner's persisted read timestamp is present and unchanged")
+        first.getString("read_state_read_at") should not be empty
+        second.getString("read_state_read_at") shouldBe first.getString("read_state_read_at")
+      }
     }
 
     _example("E22", "mark all current-user notifications read") {
@@ -771,13 +821,6 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       When("the user marks every visible notification as read")
       val marked = _record(_operation(component, "markAllMyNotificationsRead", "channel" -> channel))
       val unread = _rows(_record(_operation(component, "searchMyNotifications", "limit" -> "100", "channel" -> channel)))
-      val all = _rows(_record(_operation(
-        component,
-        "searchMyNotifications",
-        "limit" -> "100",
-        "channel" -> channel,
-        "unreadOnly" -> "false"
-      )))
       val allrecord = _record(_operation(
         component,
         "searchMyNotifications",
@@ -788,16 +831,16 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
       Then("all visible notifications are read and remain available in the all view")
       before.getInt("unconfirmedCount") shouldBe Some(2)
-      marked.getInt("markedCount").orElse(marked.getInt("marked_count")) shouldBe Some(2)
-      marked.getInt("unconfirmedCount").orElse(marked.getInt("unconfirmed_count")) shouldBe Some(0)
+      _expect_canonical_response_keys(marked, "markedCount", "unconfirmedCount")
+      marked.getInt("markedCount") shouldBe Some(2)
+      marked.getInt("unconfirmedCount") shouldBe Some(0)
       unread shouldBe empty
-      all should have size 2
-      allrecord.getInt("unreadCount").orElse(allrecord.getInt("unread_count")) shouldBe Some(0)
+      _expect_canonical_response_keys(allrecord, "data", "totalCount", "unreadCount", "view_mode", "offset", "limit", "fetchedCount")
+      _rows(allrecord) should have size 2
+      allrecord.getInt("totalCount") shouldBe Some(2)
+      allrecord.getInt("fetchedCount") shouldBe Some(2)
+      allrecord.getInt("unreadCount") shouldBe Some(0)
       allrecord.getString("view_mode") shouldBe Some("all")
-      allrecord.getBoolean("can_mark_all_read").orElse(allrecord.getBoolean("canMarkAllRead")) shouldBe empty
-      allrecord.getString("mark_all_read_disabled") shouldBe empty
-      allrecord.getString("unread_filter_class") shouldBe empty
-      allrecord.getString("all_filter_class") shouldBe empty
     }
 
     }
@@ -942,6 +985,68 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
     }
 
+  }
+
+  private def _with_exact_owner_component(
+    accounts: Map[String, String]
+  )(body: (UserNotificationPrimaryComponent, Subsystem) => Unit): Unit = {
+    val database = Files.createTempFile("notification-e21-", ".sqlite")
+    try {
+      val storeconfiguration = ResolvedConfiguration(Configuration(Map(
+        "textus.datastore.kind" -> ConfigurationValue.StringValue("sqlite"),
+        "textus.datastore.path" -> ConfigurationValue.StringValue(database.toString),
+        "textus.datastore.sqlite.exact-owner-collections" -> ConfigurationValue.StringValue(
+          "entity:major.minor.notification,entity:major.minor.notification_user_state"
+        )
+      )), ConfigurationTrace.empty)
+      val datastorespace = DataStoreSpace.create(storeconfiguration)
+      val store = datastorespace.dataStore(DataStore.CollectionId.EntityStore(NotificationQuery.collectionId)).TAKE match {
+        case sql: SqlDataStore => sql
+        case other => fail(s"E21 requires a SQLite datastore, got $other")
+      }
+      try {
+        val subsystemname = "notification-owner-spec"
+        val configuration = ResolvedConfiguration(Configuration(Map(
+          SubsystemUserMode.CONFIGURATION_KEY -> ConfigurationValue.StringValue("multi-user")
+        )), ConfigurationTrace.empty)
+        val scope = ScopeContext.Instance(ScopeContext.Core(
+          kind = ScopeKind.Subsystem,
+          name = subsystemname,
+          parent = None,
+          observabilityContext = ExecutionContext.create().observability,
+          httpDriverOption = None,
+          datastore = Some(DataStoreContext(datastorespace)),
+          entitystore = Some(EntityStoreContext(EntityStoreSpace.create(configuration)))
+        ))
+        val subsystem = RuntimeBindingAdmissionFixture.admit(new Subsystem(
+          name = subsystemname,
+          scopeContext = Some(scope),
+          configuration = configuration
+        ))
+        try {
+          val componentid = ComponentId("org.simplemodeling.textus.usernotification.NotificationOwnerAuthentication")
+          val authentication = new NotificationOwnerAuthenticationComponent(accounts)
+          val core = Component.Core.create(componentid.name, componentid, ComponentInstanceId.default(componentid), Protocol.empty)
+          authentication.initialize(ComponentInit(subsystem, core, ComponentOrigin.Main))
+          val provider = authentication.authenticationProviders.head
+          subsystem.withDescriptor(GenericSubsystemDescriptor(
+            path = Path.of("<memory>"),
+            subsystemName = subsystemname,
+            componentBindings = Vector(GenericSubsystemComponentBinding(componentid.name)),
+            security = Some(GenericSubsystemSecurityBinding(authentication = Some(GenericSubsystemAuthenticationBinding(
+              convention = Some("disabled"),
+              fallbackPrivilege = Some("disabled"),
+              providers = Vector(GenericSubsystemAuthenticationProviderBinding(provider.name, componentid.name))
+            ))))
+          ))
+          val bundle = new ComponentFactory().create(ComponentCreate(subsystem, ComponentOrigin.Main))
+          subsystem.add(bundle.participants :+ authentication)
+          body(bundle.primary.asInstanceOf[UserNotificationPrimaryComponent], subsystem)
+        } finally subsystem.shutdown()
+      } finally store.closeC().TAKE
+    } finally {
+      val _ = Files.deleteIfExists(database)
+    }
   }
 
   private def _component(): UserNotificationPrimaryComponent = {
@@ -1138,11 +1243,15 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
   private def _effective_body(record: Record)(using context: ExecutionContext): Option[String] =
     record.getAs[I18nText]("body").map(_.toI18nString.displayMessage(context.locale))
 
-  private def _timestamp(
+  private def _expect_canonical_response_keys(
     record: Record,
-    names: String*
-  ): Option[String] =
-    names.iterator.flatMap(record.getString).nextOption()
+    expected: String*
+  ): Unit = {
+    val keys = record.fields.map(_.key)
+    val normalized = keys.map(_.filter(_.isLetterOrDigit).toLowerCase(Locale.ROOT))
+    normalized.distinct should have size keys.size
+    keys should contain theSameElementsAs expected
+  }
 
   private def _with_clock(
     context: ExecutionContext,
@@ -1193,4 +1302,21 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
       "user-notification-component-factory-numeric-subject-spec"
     )
   }
+}
+
+private final class NotificationOwnerAuthenticationComponent(accounts: Map[String, String]) extends Component {
+  override val authenticationProviders: Vector[AuthenticationProvider] = Vector(new AuthenticationProvider {
+    override val name: String = "notification-owner-spec-provider"
+
+    override def authenticate(request: AuthenticationRequest)(using ExecutionContext): Consequence[Option[AuthenticationResult]] =
+      Consequence.success(request.accessToken.flatMap(accounts.get).map { subjectid =>
+        val user = SecurityContext.Privilege.User
+        AuthenticationResult(
+          principalId = PrincipalId(subjectid),
+          attributes = user.attributes,
+          capabilities = user.capabilities,
+          session = Some(SessionContext(sessionId = Some(s"e21-$subjectid"), tokenKind = Some("access")))
+        )
+      })
+  })
 }

@@ -45,12 +45,10 @@ Operations for creating and reading user-addressed notifications.
 ##### DESCRIPTION
 
 Creates a durable notification for a direct user or configured audience.
+The command admits typed audience and metadata records before persisting the entity.
 
 ##### TYPE
 COMMAND
-
-##### IMPLEMENTATION
-entity-create
 
 ##### ENTITY
 Notification
@@ -419,56 +417,56 @@ SearchNotificationPreferencesResult
 
 package = org.simplemodeling.textus.usernotification.value
 
-| name      | label     |
-| ---       | ---       |
-| direct    | Direct    |
-| multicast | Multicast |
-| broadcast | Broadcast |
+| name | value | label |
+| --- | --- | --- |
+| direct | 1 | Direct |
+| multicast | 2 | Multicast |
+| broadcast | 3 | Broadcast |
 
 ## UserNotificationChannel
 
 package = org.simplemodeling.textus.usernotification.value
 
-| name   | label  |
-| ---    | ---    |
-| in_app | In-app |
-| email  | Email  |
-| sms    | SMS    |
-| push   | Push   |
+| name | value | label |
+| --- | --- | --- |
+| in_app | 1 | In-app |
+| email | 2 | Email |
+| sms | 3 | SMS |
+| push | 4 | Push |
 
 ## UserNotificationPriority
 
 package = org.simplemodeling.textus.usernotification.value
 
-| name   | label  |
-| ---    | ---    |
-| low    | Low    |
-| normal | Normal |
-| high   | High   |
-| urgent | Urgent |
+| name | value | label |
+| --- | --- | --- |
+| low | 1 | Low |
+| normal | 2 | Normal |
+| high | 3 | High |
+| urgent | 4 | Urgent |
 
 ## UserNotificationStatus
 
 package = org.simplemodeling.textus.usernotification.value
 
-| name      | label     |
-| ---       | ---       |
-| Queued    | Queued    |
-| Sending   | Sending   |
-| Sent      | Sent      |
-| Delivered | Delivered |
-| Failed    | Failed    |
-| Canceled  | Canceled  |
+| name | value | label |
+| --- | --- | --- |
+| Queued | 1 | Queued |
+| Sending | 2 | Sending |
+| Sent | 3 | Sent |
+| Delivered | 4 | Delivered |
+| Failed | 5 | Failed |
+| Canceled | 6 | Canceled |
 
 ## UserNotificationDeliveryResultStatus
 
 package = org.simplemodeling.textus.usernotification.value
 
-| name      | label     |
-| ---       | ---       |
-| Pending   | Pending   |
-| Succeeded | Succeeded |
-| Failed    | Failed    |
+| name | value | label |
+| --- | --- | --- |
+| Pending | 1 | Pending |
+| Succeeded | 2 | Succeeded |
+| Failed | 3 | Failed |
 
 # ENTITY
 
@@ -573,7 +571,6 @@ owned by `NotificationUserState` and is not part of this machine.
 | dedupeKey       | UserNotificationDedupeKey | ?            |
 | actionUrl       | uri      | ?            |
 | metadata        | record   | ?            |
-| createdAt       | instant  | ?            |
 | scheduledAt     | instant  | ?            |
 | sentAt          | instant  | ?            |
 | readAt          | instant  | ?            |
@@ -599,8 +596,6 @@ multicast, and broadcast notifications.
 | userAccountId  | UserNotificationAccountSubjectId | 1            |
 | readAt         | instant  | ?            |
 | dismissedAt    | instant  | ?            |
-| createdAt      | instant  | ?            |
-| updatedAt      | instant  | ?            |
 
 ## NotificationDeliveryAttempt
 

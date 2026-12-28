@@ -1,6 +1,7 @@
 package org.simplemodeling.textus.usernotification
 
 import java.nio.file.{Files, Path, Paths}
+import java.time.Instant
 
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
@@ -8,10 +9,12 @@ import scala.jdk.CollectionConverters.*
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
+import org.simplemodeling.model.value.LifecycleAttributes
+import org.simplemodeling.textus.usernotification.entity.NotificationUserState
 
 /*
  * @since   Jul. 16, 2026
- * @version Jul. 16, 2026
+ * @version Dec. 28, 2026
  * @author  ASAMI, Tomoharu
  */
 final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers with GivenWhenThen {
@@ -42,6 +45,12 @@ final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers 
           count should be > 0
         }
       }
+
+      And("createdAt and updatedAt on generated user state are Instant lifecycle attributes")
+      val lifecycle = classOf[NotificationUserState].getMethod("lifecycleAttributes").getReturnType
+      lifecycle shouldBe classOf[LifecycleAttributes]
+      lifecycle.getMethod("createdAt").getReturnType shouldBe classOf[Instant]
+      lifecycle.getMethod("updatedAt").getReturnType shouldBe classOf[Instant]
     }
   }
 
@@ -85,7 +94,6 @@ final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers 
     "sentAt" -> Set("Instant"),
     "readAt" -> Set("Instant"),
     "dismissedAt" -> Set("Instant"),
-    "updatedAt" -> Set("Instant"),
     "requestedAt" -> Set("Instant"),
     "completedAt" -> Set("Instant"),
     "attemptNo" -> Set("Int"),
@@ -103,6 +111,7 @@ final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers 
       "scala-3.3.8",
       "src_managed",
       "main",
+      "scala",
       "org",
       "simplemodeling",
       "textus",

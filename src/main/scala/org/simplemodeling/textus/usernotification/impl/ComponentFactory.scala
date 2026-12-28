@@ -1,3 +1,8 @@
+/*
+ * @since   May.  7, 2026
+ * @version Dec. 28, 2026
+ * @author  ASAMI, Tomoharu
+ */
 package org.simplemodeling.textus.usernotification.impl
 
 import java.nio.charset.StandardCharsets
@@ -9,7 +14,7 @@ import org.goldenport.Consequence
 import org.goldenport.cncf.action.{Action, ActionCall}
 import org.goldenport.cncf.composite.{CompositeQueryResponse, NamedQuery}
 import org.goldenport.cncf.component.{Component, ComponentCreate, ComponentId}
-import org.goldenport.cncf.context.{ExecutionContext, SubjectKind}
+import org.goldenport.cncf.context.{ExecutionContext, RuntimeContext, SubjectKind}
 import org.goldenport.cncf.directive.Query
 import org.goldenport.cncf.entity.{EntityQuery, EntitySearchScope, EntityVisibilityScope}
 import org.goldenport.cncf.entity.runtime.EntityQueryFieldResolver
@@ -20,7 +25,7 @@ import org.goldenport.cncf.usernotification.{UserNotificationProvider, UserNotif
 import org.goldenport.protocol.{Property, Request}
 import org.goldenport.protocol.operation.OperationResponse
 import org.goldenport.record.Record
-import org.simplemodeling.model.datatype.EntityId
+import org.simplemodeling.model.datatype.{EntityCollectionId, EntityId}
 import org.simplemodeling.model.statemachine.ActivationStatus
 import org.simplemodeling.model.value.{ResourceAttributes, SecurityAttributes}
 import org.simplemodeling.textus.usernotification.UserNotificationComponent
@@ -29,7 +34,11 @@ import org.simplemodeling.textus.usernotification.entity.{
   NotificationPreference as NotificationPreferenceEntity,
   NotificationUserState as NotificationUserStateEntity
 }
-import org.simplemodeling.textus.usernotification.entity.create.{NotificationPreference as NotificationPreferenceCreate, NotificationUserState as NotificationUserStateCreate}
+import org.simplemodeling.textus.usernotification.entity.create.{
+  Notification as NotificationCreate,
+  NotificationPreference as NotificationPreferenceCreate,
+  NotificationUserState as NotificationUserStateCreate
+}
 import org.simplemodeling.textus.usernotification.entity.query.{
   Notification as NotificationQuery,
   NotificationPreference as NotificationPreferenceQuery,
@@ -71,6 +80,12 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
     extends UserNotificationComponent.NotificationServiceFactory {
     import UserNotificationComponent.NotificationService.*
 
+    override def createCreateNotificationActionCall(
+      core: ActionCall.Core,
+      action: CreateNotification
+    ): CreateNotificationActionCall =
+      CreateNotificationActionCallImpl(core, action)
+
     override def createGetNotificationSummaryActionCall(
       core: ActionCall.Core,
       action: GetNotificationSummary
@@ -106,6 +121,17 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       action: MarkAllMyNotificationsRead
     ): MarkAllMyNotificationsReadActionCall =
       MarkAllMyNotificationsReadActionCallImpl(core, action)
+  }
+
+  private final case class CreateNotificationActionCallImpl(
+    core: ActionCall.Core,
+    override val action: UserNotificationComponent.NotificationService.CreateNotification
+  ) extends UserNotificationComponent.NotificationService.CreateNotificationActionCall {
+    protected def build_Program: ExecUowM[OperationResponse] =
+      for {
+        entity <- exec_from(NotificationCreate.createWithExecutionContextC(action.request.toRecord)(using core.executionContext))
+        created <- entity_create(entity)
+      } yield OperationResponse(created.toRecord)
   }
 
   private final class PreferenceServiceFactoryImpl
@@ -151,7 +177,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         )
         preferenceid <- matches match {
           case Vector() =>
-            exec_pure(_preference_entity_id(
+            exec_from(_preference_entity_id(
               userid,
               action.record.getString("notificationType").getOrElse(""),
               action.record.getString("channel").getOrElse("")
@@ -179,17 +205,11 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
     userid: String,
     notificationtype: String,
     channel: String
-  ): EntityId = {
+  ): Consequence[EntityId] = {
     val collection = NotificationPreferenceQuery.collectionId
     val identity = Vector(userid, notificationtype, channel).mkString("\u0000")
     val entropy = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString.replace("-", "")
-    EntityId(
-      collection.major,
-      collection.minor,
-      collection,
-      timestamp = Some(Instant.EPOCH),
-      entropy = Some(entropy)
-    )
+    EntityId.bridgeFromParts(collection.major, collection.minor, collection, Instant.EPOCH, entropy)
   }
 
   private final case class SearchNotificationPreferencesActionCallImpl(
@@ -300,14 +320,11 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         val filtered = filteredall.drop(offset).take(limit)
         OperationResponse(Record.dataAuto(
           "data" -> filtered.map(n => notification_record(n, states.get(n.id.value))),
-          "total_count" -> filteredall.size,
           "totalCount" -> filteredall.size,
-          "unread_count" -> unreadcount,
           "unreadCount" -> unreadcount,
           "view_mode" -> (if (unreadonly) "unread" else "all"),
           "offset" -> offset,
           "limit" -> limit,
-          "fetched_count" -> filtered.size,
           "fetchedCount" -> filtered.size
         ))
       }
@@ -362,22 +379,20 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         subject <- exec_from(authenticated_subject)
         notifications <- search_visible_notifications(action.record, subject)
         states <- states_for_notifications(subject.subjectId, notifications)
-        includeDismissed = boolean(action.record, "includeDismissed").getOrElse(false)
+        includedismissed = boolean(action.record, "includeDismissed").getOrElse(false)
         targets = notifications.filter { n =>
-          (includeDismissed || !is_dismissed(n, states)) &&
+          (includedismissed || !is_dismissed(n, states)) &&
             is_unread(n, states)
         }
         marked <- targets.traverse(n => mark_read(n, subject))
-        nextStates <- states_for_notifications(subject.subjectId, notifications)
+        nextstates <- states_for_notifications(subject.subjectId, notifications)
       } yield {
         val unconfirmed = notifications.count { n =>
-          !is_dismissed(n, nextStates) && is_unread(n, nextStates)
+          !is_dismissed(n, nextstates) && is_unread(n, nextstates)
         }
         OperationResponse(Record.dataAuto(
           "markedCount" -> marked.size,
-          "marked_count" -> marked.size,
-          "unconfirmedCount" -> unconfirmed,
-          "unconfirmed_count" -> unconfirmed
+          "unconfirmedCount" -> unconfirmed
         ))
       }
   }
@@ -429,7 +444,8 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
         result <- entity_search[NotificationEntity](query)
-      } yield result.data.map(n => n.withId(_canonical_id(n.id)))
+        notifications <- exec_from(_canonical_notifications(result.data))
+      } yield notifications
 
     protected final def search_visible_notifications(
       source: Record,
@@ -453,8 +469,9 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
         result <- entity_search[NotificationEntity](entityQuery)
+        notifications <- exec_from(_canonical_notifications(result.data))
       } yield {
-        result.data.map(n => n.withId(_canonical_id(n.id)))
+        notifications
           .filter(visible_to(_, subject))
           .groupBy(_.id.value)
           .values
@@ -474,7 +491,8 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
         result <- entity_search[NotificationUserStateEntity](query)
-      } yield result.data.map(s => _canonical_state(s).notificationId.value -> _canonical_state(s)).toMap
+        states <- exec_from(Consequence.zipN(result.data.map(_canonical_state)))
+      } yield states.map(state => state.notificationId.value -> state).toMap
 
     protected final def states_for_notifications(
       userid: String,
@@ -544,7 +562,7 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
           val updated = state.copy(
             readAt = state.readAt.orElse(readat),
             dismissedAt = state.dismissedAt.orElse(dismissedat),
-            updatedAt = Some(now)
+            lifecycleAttributes = state.lifecycleAttributes.copy(updatedAt = now)
           )
           entity_update_internal(updated).map(_ => updated)
         case None =>
@@ -560,7 +578,8 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
             create <- exec_from(NotificationUserStateCreate.createC(record))
             created <- entity_create(create)
             entity <- exec_from(NotificationUserStateEntity.createC(record ++ Record.dataAuto("id" -> created.id)))
-          } yield _canonical_state(entity)
+            state <- exec_from(_canonical_state(entity))
+          } yield state
       }
     }
 
@@ -582,9 +601,10 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
         "read_at",
         "dismissed_at"
       )
-      val base = Record(notification.toRecord().fields.filterNot { field =>
-        projectedfields.contains(field.key)
-      })
+      val propertynames = RuntimeContext.PropertyNameContext.default
+      val base = notification.toRecord().filterFields { field =>
+        !projectedfields.contains(propertynames.outputName(field.key))
+      }
       val recipient = notification.recipientUserId.
         map(x => Record.dataAuto("recipient_user_id" -> x.value)).
         getOrElse(Record.empty)
@@ -683,11 +703,26 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
     private def _audience_query_value(value: Any): Option[String] =
       Option(value).map(_.toString.trim).filter(_.nonEmpty)
 
-    private def _canonical_id(id: EntityId): EntityId =
-      id.copy(collection = NotificationQuery.collectionId)
+    private def _canonical_notifications(
+      notifications: Vector[NotificationEntity]
+    ): Consequence[Vector[NotificationEntity]] =
+      Consequence.zipN(notifications.map { notification =>
+        _rebind_id(notification.id, NotificationQuery.collectionId).map(notification.withId)
+      }).map(_.toVector)
 
-    private def _canonical_state(state: NotificationUserStateEntity): NotificationUserStateEntity =
-      state.copy(id = state.id.copy(collection = NotificationUserStateQuery.collectionId))
+    private def _canonical_state(state: NotificationUserStateEntity): Consequence[NotificationUserStateEntity] =
+      _rebind_id(state.id, NotificationUserStateQuery.collectionId).map(id => state.copy(id = id))
+
+    private def _rebind_id(id: EntityId, collection: EntityCollectionId): Consequence[EntityId] =
+      if (id.collection == collection)
+        Consequence.success(id)
+      else
+        (id.timestamp, id.entropy) match {
+          case (Some(timestamp), Some(entropy)) =>
+            EntityId.restore(id.major, id.minor, collection, timestamp, entropy)
+          case _ =>
+            Consequence.valueInvalid(s"Notification entity ID has incomplete identity: ${id.value}")
+        }
 
     private def _entity_ref(record: Record): Consequence[String] =
       record.getAny("id") match {

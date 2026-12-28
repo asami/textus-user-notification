@@ -1,15 +1,16 @@
 package org.simplemodeling.textus.usernotification
 
-import org.goldenport.schema.{Multiplicity, WebValidationHints}
+import org.goldenport.schema.{Multiplicity, WebValidationHints, XSemiStructuredData}
 import org.goldenport.protocol.{Property, Request}
 import org.goldenport.record.Record
 import org.scalatest.GivenWhenThen
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
+import org.simplemodeling.model.directive.Condition
 
 /*
  * @since   Jul. 15, 2026
- * @version Jul. 16, 2026
+ * @version Dec. 28, 2026
  * @author  ASAMI, Tomoharu
  */
 final class OperationContractSpec extends AnyWordSpec with Matchers with GivenWhenThen {
@@ -78,38 +79,52 @@ final class OperationContractSpec extends AnyWordSpec with Matchers with GivenWh
 
     "retain structured and nominal datatypes in automatic entity operation metadata" in {
       Given("the automatic entity search operation generated from the Notification entity")
+      val operation = UserNotificationComponent.EntityService.SearchNotificationOperation
+      val structuredfields = Vector("audienceQuery", "metadata")
 
       When("its runtime request metadata is inspected")
-      val parameters = UserNotificationComponent.EntityService.SearchNotificationOperation.
-        specification.request.parameters.map(parameter => parameter.name -> parameter).toMap
+      val parameters = operation.specification.request.parameters.map(parameter => parameter.name -> parameter).toMap
 
-      Then("record fields remain structured and classified fields keep their semantic datatypes")
-      parameters("audienceQuery").datatype.name shouldBe "record"
-      parameters("metadata").datatype.name shouldBe "record"
+      Then("both structured fields are optional semi-structured data and nominal fields retain their datatypes")
+      structuredfields.foreach { field =>
+        withClue(s"$field: ") {
+          parameters(field).datatype shouldBe XSemiStructuredData
+          parameters(field).multiplicity shouldBe Multiplicity.ZeroOne
+        }
+      }
       parameters("title").datatype.name shouldBe "I18nTitle"
       parameters("priority").datatype.name shouldBe "UserNotificationPriority"
 
-      And("the optional search projection retains its multiplicity and canonical text constraints")
-      parameters("audienceQuery").multiplicity shouldBe Multiplicity.ZeroOne
-      parameters("metadata").multiplicity shouldBe Multiplicity.ZeroOne
+      And("the optional title projection retains its canonical text constraints")
       parameters("title").web.required shouldBe Some(false)
       parameters("title").web.validation shouldBe WebValidationHints(minLength = Some(1), maxLength = Some(256))
 
-      And("automatic request construction accepts structured input and rejects JSON text")
-      val structuredrequest = Request.of(
-        component = UserNotificationComponent.name,
-        service = "entity",
-        operation = "searchNotification",
-        properties = List(Property("audienceQuery", Record.data("role" -> "member"), None))
-      )
-      val stringrequest = Request.of(
-        component = UserNotificationComponent.name,
-        service = "entity",
-        operation = "searchNotification",
-        properties = List(Property("audienceQuery", "{\"role\":\"member\"}", None))
-      )
-      UserNotificationComponent.EntityService.SearchNotificationOperation.createOperationRequest(structuredrequest).isSuccess shouldBe true
-      UserNotificationComponent.EntityService.SearchNotificationOperation.createOperationRequest(stringrequest).isFaillure shouldBe true
+      Given("equivalent Record and JSON text inputs for each structured field")
+      val input = Record.data("role" -> "member")
+      def _request_(field: String, value: Any): Request =
+        Request.of(
+          component = UserNotificationComponent.name,
+          service = "entity",
+          operation = "searchNotification",
+          properties = List(Property(field, value, None))
+        )
+
+      When("the automatic operation constructs requests from each input")
+      val results = structuredfields.map { field =>
+        val structured = operation.createOperationRequest(_request_(field, input))
+        val text = operation.createOperationRequest(_request_(field, "{\"role\":\"member\"}"))
+        (field, structured, text)
+      }
+
+      Then("it accepts each Record in the typed query and rejects the corresponding JSON text")
+      results.foreach { case (field, structured, text) =>
+        withClue(s"$field: ") {
+          val query = structured.TAKE.q
+          val condition = if (field == "audienceQuery") query.audienceQuery else query.metadata
+          condition shouldBe Condition.Is(input)
+          text.isFaillure shouldBe true
+        }
+      }
     }
   }
 

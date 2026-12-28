@@ -29,7 +29,9 @@ lazy val root = project
 
     cozyGeneratorBackend := "cozy",
     cozyDelegateProjectDir := None,
-    cozyDelegateCommand := Seq("cozy"),
+    cozyDelegateCoursierVersion := Some(
+      UserNotificationProjectYamlBuild.requiredValue(cozyProjectMetadata.value, "build.cozyVersion")
+    ),
     cozyGenerationVersionOverrides ++= Map(
       "generation.versions.cncf" ->
         UserNotificationProjectYamlBuild.dependencyVersion(cozyProjectMetadata.value, "org.goldenport", "goldenport-cncf"),
@@ -42,5 +44,6 @@ lazy val root = project
     cozyManifestMetadata ++=
       cozyProjectMetadata.value.mapUnder("packaging.car.manifest_metadata") ++
         UserNotificationProjectYamlBuild.manifestMetadata(projectIdentityEvidence.value),
+    Test / unmanagedSourceDirectories += baseDirectory.value / "src" / "maintenance" / "scala",
     versionScheme := Some("early-semver")
   )
