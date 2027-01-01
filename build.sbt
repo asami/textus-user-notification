@@ -23,7 +23,7 @@ lazy val root = project
     dependencyOverrides ++= Seq(
       "org.goldenport" % "cncf-collaborator-api" %
         UserNotificationProjectYamlBuild.dependencyVersion(cozyProjectMetadata.value, "org.goldenport", "cncf-collaborator-api"),
-      "org.scala-lang.modules" %% "scala-xml" % "2.1.0",
+      "org.scala-lang.modules" %% "scala-xml" % "2.5.0",
       "org.scala-lang.modules" %% "scala-parser-combinators" % "2.3.0"
     ),
 

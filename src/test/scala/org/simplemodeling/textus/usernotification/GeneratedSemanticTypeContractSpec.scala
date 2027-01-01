@@ -20,7 +20,7 @@ import org.simplemodeling.textus.usernotification.entity.NotificationUserState
 final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers with GivenWhenThen {
   "UserNotification generated semantic fields" should {
     "retain classified types across entity forms and operation Values" in {
-      Given("the Scala 3.3.8 sources generated from the classified UserNotification CML fields")
+      Given("the Scala 3.9.0 sources generated from the classified UserNotification CML fields")
       val sources = _generated_sources
       val occurrences = mutable.Map.from(_classified_types.keys.map(_ -> 0))
 
@@ -108,7 +108,7 @@ final class GeneratedSemanticTypeContractSpec extends AnyWordSpec with Matchers 
   private def _generated_sources: Vector[Path] = {
     val packagepath = Paths.get(
       "target",
-      "scala-3.3.8",
+      "scala-3.9.0",
       "src_managed",
       "main",
       "scala",
