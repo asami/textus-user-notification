@@ -11,12 +11,12 @@ import java.util.UUID
 
 import cats.syntax.all.*
 import org.goldenport.Consequence
-import org.goldenport.cncf.action.{Action, ActionCall}
+import org.goldenport.cncf.action.{Action, ActionCall, CommandAction}
 import org.goldenport.cncf.composite.{CompositeQueryResponse, NamedQuery}
 import org.goldenport.cncf.component.{Component, ComponentCreate, ComponentId}
 import org.goldenport.cncf.context.{ExecutionContext, RuntimeContext, SubjectKind}
 import org.goldenport.cncf.directive.Query
-import org.goldenport.cncf.entity.{EntityQuery, EntitySearchScope, EntityVisibilityScope}
+import org.goldenport.cncf.entity.{EntityQuery, EntitySearchScope, EntityStore, EntityVisibilityScope}
 import org.goldenport.cncf.entity.runtime.EntityQueryFieldResolver
 import org.goldenport.cncf.http.{WebPageContext, WebPageContextProvider, WebPageContextRequest}
 import org.goldenport.cncf.security.SecuritySubject
@@ -59,6 +59,11 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
 
   override val Preference: UserNotificationComponent.PreferenceServiceFactory =
     PreferenceServiceFactoryImpl()
+
+  override val entity: UserNotificationComponent.EntityServiceFactory =
+    new UserNotificationComponent.EntityServiceFactory {
+      override val operations1 = new NotificationReservationEntityFactory
+    }
 
   protected final val shared_services =
     Vector(
@@ -121,17 +126,6 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
       action: MarkAllMyNotificationsRead
     ): MarkAllMyNotificationsReadActionCall =
       MarkAllMyNotificationsReadActionCallImpl(core, action)
-  }
-
-  private final case class CreateNotificationActionCallImpl(
-    core: ActionCall.Core,
-    override val action: UserNotificationComponent.NotificationService.CreateNotification
-  ) extends UserNotificationComponent.NotificationService.CreateNotificationActionCall {
-    protected def build_Program: ExecUowM[OperationResponse] =
-      for {
-        entity <- exec_from(NotificationCreate.createWithExecutionContextC(action.request.toRecord)(using core.executionContext))
-        created <- entity_create(entity)
-      } yield OperationResponse(created.toRecord)
   }
 
   private final class PreferenceServiceFactoryImpl
@@ -469,15 +463,43 @@ abstract class UserNotificationFactoryBase extends UserNotificationComponent.Fac
           visibilityScope = Some(EntityVisibilityScope.Admin)
         )
         result <- entity_search[NotificationEntity](entityQuery)
+        addressed <- _read_addressed_reservations(fields, filter, subject)
         notifications <- exec_from(_canonical_notifications(result.data))
       } yield {
-        notifications
-          .filter(visible_to(_, subject))
+        val visible = notifications.filter(notification =>
+          if (NotificationDedupe.isReservation(notification.id))
+            NotificationDedupe.visibleToRecipient(notification, subject)(using executionContext)
+          else
+            visible_to(notification, subject)
+        )
+        (visible ++ addressed)
           .groupBy(_.id.value)
           .values
           .flatMap(_.headOption)
           .toVector
       }
+
+    /** Only authenticated recipients of an admitted delivery can read their inbox copy
+      * across the publisher's ordinary Entity ownership boundary.
+      */
+    private def _read_addressed_reservations(
+      fields: EntityQueryFieldResolver,
+      filter: Query.Expr,
+      subject: SecuritySubject
+    ): ExecUowM[Vector[NotificationEntity]] =
+      if (subject.isProviderAuthenticated || subject.isTrustedLocalAuthenticated) {
+        val direct = Query.plan(Record.empty, where = Query.And(Vector(
+          filter, Query.Eq("recipientUserId", subject.subjectId)
+        )))
+        val query = EntityQuery[NotificationEntity](
+          NotificationQuery.collectionId, fields.rewrite(direct), scope = EntitySearchScope.Store
+        )
+        for {
+          result <- entity_search_internal[NotificationEntity](query)
+          canonical <- exec_from(_canonical_notifications(result.data))
+        } yield canonical.filter(NotificationDedupe.visibleToRecipient(_, subject)(using executionContext))
+      } else
+        exec_pure(Vector.empty)
 
     protected final def states_for_user(
       userid: String
@@ -805,6 +827,87 @@ final case class TextusUserNotificationPageContextProvider(
     Consequence.success(WebPageContext.empty)
 }
 
+private[impl] final case class CreateNotificationActionCallImpl(
+  core: ActionCall.Core,
+  override val action: UserNotificationComponent.NotificationService.CreateNotification,
+  prepareProvider: Option[ExecutionContext => Consequence[Either[UserNotificationResult, NotificationCreate]]] = None
+) extends UserNotificationComponent.NotificationService.CreateNotificationActionCall {
+  protected def build_Program: ExecUowM[OperationResponse] = {
+    given ExecutionContext = core.executionContext
+    val recipient = action.recipientUserId.map(_.value)
+    val direct = action.audienceKind.forall(_.value == "direct") && action.audienceQuery.isEmpty
+    for {
+      _ <- exec_from(NotificationDedupe.authorize(
+        recipient, direct, action.senderUserId.map(_.value),
+        sharedInbox = action.dedupeKey.isEmpty && action.audienceKind.exists(a =>
+          a.value == "broadcast" || a.value == "multicast")
+      ))
+      entity <- exec_from(NotificationCreate.createWithExecutionContextC(action.request.toRecord))
+      _ <- exec_from(NotificationDedupe.admitMetadata(entity))
+      result <- action.dedupeKey match {
+        case None =>
+          entity_create(entity.withId(None)).map(created => OperationResponse(created.toRecord))
+        case Some(key) =>
+          _keyed_response(recipient, direct, key.value, entity)
+      }
+    } yield result
+  }
+
+  private def _keyed_response(
+    recipient: Option[String],
+    direct: Boolean,
+    key: String,
+    entity: NotificationCreate
+  )(using ctx: ExecutionContext): ExecUowM[OperationResponse] = {
+    ensure_component_application_datastore()
+    for {
+      binding <- exec_from(NotificationDedupe.prepare(recipient, direct, key, entity, core.component))
+      existing <- exec_from(NotificationDedupe.read(binding))
+      result <- existing match {
+        case Some(_) => _claim(binding, entity)
+        case None =>
+          val prepared = prepareProvider.fold(Consequence.success[Either[UserNotificationResult, NotificationCreate]](
+            Right(entity)
+          ))(_(ctx))
+          exec_from(prepared).flatMap {
+            case Left(refusal) =>
+              exec_from(NotificationDedupe.read(binding)).flatMap {
+                case Some(_) => _claim(binding, entity)
+                case None => exec_pure(OperationResponse(Record.dataAuto(
+                  "providerDisposition" -> refusal.attributes.get("disposition"),
+                  "message" -> refusal.attributes.get("message"),
+                  "retryAt" -> refusal.attributes.get("retryAt")
+                )))
+              }
+            case Right(candidate) =>
+              exec_from(NotificationDedupe.checkLegacy(binding)).flatMap(_ => _claim(binding, candidate))
+          }
+      }
+    } yield result
+  }
+
+  private def _claim(
+    binding: NotificationDedupe.Binding,
+    candidate: NotificationCreate
+  )(using ExecutionContext): ExecUowM[OperationResponse] = {
+    // This id names a reservation owned by the publishing service. The
+    // runtime operation and publisher checks have already admitted this call.
+    for {
+      claim <- entity_claim_or_load_internal[NotificationCreate, NotificationEntity](binding.reserve(candidate))
+      response <- claim match {
+        case _: EntityStore.EntityClaimResult.Claimed[?] =>
+          exec_pure(OperationResponse(Record.dataAuto("id" -> binding.id.print)))
+        case _: EntityStore.EntityClaimResult.Loaded[?] =>
+          exec_from(NotificationDedupe.read(binding).flatMap {
+            case Some(record) => Consequence.success(OperationResponse(record))
+            case None => Consequence.stateConflict("The claimed notification reservation could not be verified.")
+          })
+      }
+    } yield response
+  }
+
+}
+
 final case class TextusUserNotificationProvider(
   component: UserNotificationPrimaryComponent
 ) extends UserNotificationProvider {
@@ -813,9 +916,24 @@ final case class TextusUserNotificationProvider(
   def notify(
     request: UserNotificationRequest
   )(using ctx: ExecutionContext): Consequence[UserNotificationResult] = {
-    _preference(request).flatMap {
+    NotificationDedupe.authorize(Some(request.recipientUserId), direct = true).flatMap { _ =>
+      request.dedupeKey match {
+        case Some(_) => _create_notification(request, keyed = true)
+        case None =>
+          _prepare_delivery(request).flatMap {
+            case Left(refusal) => Consequence.success(refusal)
+            case Right(candidate) => _create_notification(candidate, keyed = false)
+          }
+      }
+    }
+  }
+
+  private def _prepare_delivery(
+    request: UserNotificationRequest
+  )(using ctx: ExecutionContext): Consequence[Either[UserNotificationResult, UserNotificationRequest]] =
+    _preference(request).map {
       case Some(preference) if !preference.enabled =>
-        Consequence.success(UserNotificationResult(
+        Left(UserNotificationResult(
           accepted = false,
           providerNotificationId = None,
           attributes = Map(
@@ -825,7 +943,7 @@ final case class TextusUserNotificationProvider(
           )
         ))
       case Some(preference) if preference.quietuntil.nonEmpty =>
-        Consequence.success(UserNotificationResult(
+        Left(UserNotificationResult(
           accepted = false,
           providerNotificationId = None,
           attributes = Map(
@@ -836,12 +954,12 @@ final case class TextusUserNotificationProvider(
           )
         ))
       case preference =>
-        _create_notification(_with_preference_metadata(request, preference))
+        Right(_with_preference_metadata(request, preference))
     }
-  }
 
   private def _create_notification(
-    request: UserNotificationRequest
+    request: UserNotificationRequest,
+    keyed: Boolean
   )(using ctx: ExecutionContext): Consequence[UserNotificationResult] = {
     val operation = Request.of(
       component = UserNotificationComponent.name,
@@ -850,18 +968,49 @@ final case class TextusUserNotificationProvider(
       properties = _properties(request, ctx.clock.instant())
     )
     component.logic.makeOperationRequest(operation).flatMap {
-      case action: Action =>
-        component.logic.executeAction(action, ctx).map { response =>
-          UserNotificationResult(
-            accepted = true,
-            notificationId = _notification_id(response),
-            attributes = Map("provider" -> name)
-          )
+      case action: UserNotificationComponent.NotificationService.CreateNotification if keyed =>
+        val originalrequest = request
+        val provideraction = new CommandAction {
+          def request: Request = action.request
+
+          def createCall(core: ActionCall.Core): ActionCall =
+            CreateNotificationActionCallImpl(core, action, Some { context =>
+              _prepare_delivery(originalrequest)(using context).flatMap {
+                case Left(refusal) => Consequence.success(Left(refusal))
+                case Right(candidate) =>
+                  val record = operation.copy(properties = _properties(candidate, context.clock.instant())).toRecord
+                  NotificationCreate.createWithExecutionContextC(record)(using context).map(Right(_))
+              }
+            })
         }
+        component.logic.executeAction(provideraction, ctx).flatMap(_provider_result)
+      case action: Action =>
+        component.logic.executeAction(action, ctx).flatMap(_provider_result)
       case _ =>
         Consequence.operationInvalid("textus-user-notification.createNotification", "operation did not resolve to Action")
     }
   }
+
+  private def _provider_result(response: OperationResponse): Consequence[UserNotificationResult] =
+    response match {
+      case OperationResponse.RecordResponse(record) if record.getString("providerDisposition").nonEmpty =>
+        val attributes = Vector("message", "retryAt").flatMap(key => record.getString(key).map(key -> _)).toMap
+        Consequence.success(UserNotificationResult(
+          accepted = false,
+          providerNotificationId = None,
+          attributes = attributes ++ Map(
+            "provider" -> name, "disposition" -> record.getString("providerDisposition").getOrElse("")
+          )
+        ))
+      case other =>
+        _notification_id(other) match {
+          case Some(id) => Consequence.success(UserNotificationResult(
+            notificationId = Some(id),
+            attributes = Map("provider" -> name)
+          ))
+          case None => Consequence.operationInvalid("Notification creation returned no identifier.")
+        }
+    }
 
   private def _preference(
     request: UserNotificationRequest

@@ -46,8 +46,27 @@ and `/openapi.json`. This guide is served canonically at
 
 Call `Notification.createNotification` with the declared message and audience
 fields. Select a canonical notification type and channel configured by the
-deployment. For retried business events, provide a stable `dedupeKey` so the
-producer can avoid duplicate user-visible messages.
+deployment. For retried business events, provide a stable `dedupeKey` on each
+direct recipient delivery. An authorized replay with identical business input
+returns the original notification ID. Different input under the same publisher,
+recipient, and key is a conflict. Changes to delivery status do not change the
+event identity. Supply a dedupe key through `Notification.createNotification` or
+the notification provider. Generic Entity write operations reject a supplied
+dedupe key. An older matching row without a verified publisher binding also
+causes a conflict.
+
+Send to each resolved recipient separately when requesting deduplication.
+Unkeyed broadcast and multicast entries remain available as shared inbox
+messages under the consuming assembly's existing authorization policy.
+A direct submission to another account requires publisher authority. An
+authenticated subject can submit a direct notification to itself.
+The server reserves the metadata keys `textusDeliveryReceipt` and
+`textusDeliveryScope`. A keyed reservation retains this receipt and its
+recipient identity. The authenticated recipient can open that notification in
+their inbox when the subject belongs to the selected UserAccount provider or
+standalone local identity in the same tenant and organization boundary. Lifecycle updates
+remain available. The generated Entity operations reject replacement and
+physical deletion of these reservations.
 
 `title` and `body` are locale-aware values. A plain string is the single-locale
 form. A structured value may carry multiple locale entries, and each body entry

@@ -17,7 +17,7 @@ sbt --batch compile
 sbt --batch test
 ```
 
-`sbt compile` delegates model generation to `cozy` and writes generated Scala sources under `target/scala-3.3.8/src_managed`.
+`sbt compile` delegates model generation to `cozy` and writes generated Scala sources under `target/scala-3.9.0/src_managed`.
 
 ## Development Server
 
@@ -61,9 +61,8 @@ local overrides.
 
 ## 配備フロー
 
-リリース `0.6.1` は、CNCF 0.5.11、
-SimpleModeling Model 0.2.3、Cozy 0.3.9、Scala 3.3.8 を使う。Cozy 0.3.9 の
-生成経路は公開済み SimpleModeler 1.1.32 を使用する。
+リリース `1.0.0` は CNCF 1.0.0、SimpleModeling Model 1.0.0、
+Cozy 1.0.1、Scala 3.9.0 を使う。生成には公開済みの SimpleModeler 1.1.33 を使用する。
 
 ### 旧 SQLite データの移行
 

@@ -987,6 +987,109 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
 
   }
 
+  "Recipient-keyed notification publication" should {
+    "authorize each retry and keep one reservation for each publisher and recipient" in {
+      Given("a SQLite provider and distinct authorized publisher identities")
+      _with_exact_owner_component(Map.empty) { (component, _) =>
+        val base = component.logic.executionContext()
+        val publisher = _with_privilege(base, SecurityContext.Privilege.System)
+        val operator = _with_privilege(base, SecurityContext.Privilege.Operator)
+        val ordinary = _with_subject(base, "other-recipient")
+        val provider = component.userNotificationProviders.head
+        val request = UserNotificationRequest(
+          recipientUserId = "account-one",
+          notificationType = "cncf.job",
+          channel = "in_app",
+          title = "A finished job",
+          body = "The result is ready.",
+          dedupeKey = Some("delivery-e32")
+        )
+        When("an event is delivered and publishers retry with the same or different business inputs")
+        val first = provider.notify(request)(using publisher).TAKE.notificationId
+        Then("only an authorized equal replay reuses the original reservation")
+        first.nonEmpty shouldBe true
+        provider.notify(request)(using publisher).TAKE.notificationId shouldBe first
+        provider.notify(request)(using ordinary).isFaillure shouldBe true
+        provider.notify(request.copy(body = "different"))(using publisher).isFaillure shouldBe true
+        provider.notify(request.copy(status = "Sending"))(using publisher).TAKE.notificationId shouldBe first
+        val identifier = first.get
+        val replacement = _entity_operation(
+          component, "updateNotification", "id" -> identifier,
+          "metadata" -> Record.dataAuto("note" -> "replacement")
+        )(using publisher)
+        replacement.toString should include ("receipt must be retained")
+        val deletion = _entity_operation(component, "deleteNotificationHard", "id" -> identifier)(using publisher)
+        deletion.toString should include ("receipt must be retained")
+        val reassignment = _entity_operation(
+          component, "updateNotification", "id" -> identifier, "recipient_user_id" -> "other-recipient"
+        )(using publisher)
+        reassignment.toString should include ("receipt must be retained")
+        _preference_operation(
+          component, "createNotificationPreference",
+          "userAccountId" -> request.recipientUserId, "notificationType" -> request.notificationType,
+          "channel" -> request.channel, "enabled" -> "false"
+        )(using publisher).isSuccess shouldBe true
+        provider.notify(request)(using publisher).TAKE.notificationId shouldBe first
+        provider.notify(request.copy(recipientUserId = "account-two"))(using publisher)
+          .TAKE.notificationId should not be first
+        val otherrequest = request.copy(recipientUserId = "account-two")
+        val sameRecipientAnotherIssuer = provider.notify(otherrequest)(using operator).TAKE.notificationId
+        sameRecipientAnotherIssuer.nonEmpty shouldBe true
+        sameRecipientAnotherIssuer should not be provider.notify(otherrequest)(using publisher).TAKE.notificationId
+        val unkeyed = request.copy(recipientUserId = "account-two", dedupeKey = None)
+        val another = provider.notify(unkeyed)(using publisher).TAKE.notificationId
+        provider.notify(unkeyed)(using publisher).TAKE.notificationId should not be another
+      }
+    }
+    "keep keyed writes on the publisher path while allowing unkeyed entity creation" in {
+      Given("the generated notification entity operations and an authenticated publisher")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      val fields = Seq(
+        "recipientUserId" -> "raw-recipient", "audienceKind" -> "direct", "notificationType" -> "cncf.job",
+        "channel" -> "in_app", "title" -> "Entity notification", "body" -> "Entity payload", "status" -> "Queued"
+      )
+      val identifier = _entity_operation(component, "createNotification", fields*).TAKE match {
+        case OperationResponse.Scalar(value) => value.toString
+        case OperationResponse.RecordResponse(record) => record.getString("id").get
+        case other => fail(s"expected unkeyed entity creation but got $other")
+      }
+      When("a writer supplies a dedupe key through the generated entity write operations")
+      val keyed = fields :+ ("dedupeKey" -> "bypass-attempt")
+      Vector("createNotification", "createNotificationRecord").foreach { operation =>
+        _entity_operation(component, operation, keyed*).toString should include ("Use Notification.createNotification")
+      }
+      val keyedupdate = keyed :+ ("id" -> identifier)
+      Vector("saveNotification", "saveNotificationRecord", "updateNotification", "updateNotificationRecord")
+        .foreach { operation =>
+          _entity_operation(component, operation, keyedupdate*).toString should include ("Use Notification.createNotification")
+        }
+      Then("an unkeyed entity continues to support ordinary lifecycle updates")
+      _entity_operation(component, "updateNotification", "id" -> identifier, "status" -> "Sending")
+        .isSuccess shouldBe true
+    }
+
+    "reuse an accepted reservation after an authorized lifecycle transition" in {
+      Given("a publisher and a direct notification queued under a dedupe key")
+      val component = _component()
+      given ExecutionContext = _with_privilege(component.logic.executionContext(), SecurityContext.Privilege.System)
+      val provider = component.userNotificationProviders.head
+      val request = UserNotificationRequest(
+        recipientUserId = "lifecycle-recipient", notificationType = "cncf.job", channel = "in_app",
+        title = "Lifecycle example", body = "One delivery reservation", dedupeKey = Some("delivery-lifecycle")
+      )
+      val id = provider.notify(request).TAKE.notificationId.get
+      When("the notification advances to Sending and the producer retries the original request")
+      val changed = _entity_operation(component, "updateNotification", "id" -> id, "status" -> "Sending")
+      val replay = provider.notify(request).TAKE
+      Then("the later delivery state does not change the identity of the reservation")
+      changed.isSuccess shouldBe true
+      replay.notificationId shouldBe Some(id)
+      _status_name(_record(_operation(component, "getNotification", "id" -> id))) shouldBe Some("Sending")
+    }
+
+  }
+
   private def _with_exact_owner_component(
     accounts: Map[String, String]
   )(body: (UserNotificationPrimaryComponent, Subsystem) => Unit): Unit = {
@@ -1133,7 +1236,7 @@ final class ComponentFactorySpec extends AnyWordSpec with Matchers with GivenWhe
   private def _entity_operation(
     component: UserNotificationPrimaryComponent,
     operation: String,
-    properties: (String, String)*
+    properties: (String, Any)*
   )(using ctx: ExecutionContext) = {
     val request = Request.of(
       component = UserNotificationComponent.name,
